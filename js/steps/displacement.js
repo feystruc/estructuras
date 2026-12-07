@@ -545,7 +545,11 @@
       verticales de sus extremos como incógnitas; ΣM y ΣF dan esas fuerzas. x se mide desde el extremo izquierdo. */
   function beamSpansHtml(c) {
     const sub = t => `<tspan baseline-shift="sub" font-size="75%">${t}</tspan>`;
-    let h = '<p>Con los momentos de extremo ya conocidos, se aísla cada tramo con sus cargas. En sus extremos actúan esos momentos (conocidos) y una fuerza vertical (incógnita), que se supone hacia arriba ↑; si sale negativa, va hacia abajo. Para cada tramo: +↺ ΣM respecto al extremo izquierdo = 0 da la fuerza del extremo derecho, y ΣF<sub>y</sub> = 0 da la del izquierdo. x se mide desde el extremo izquierdo; momentos positivos en sentido antihorario ↺.</p>';
+    // un apoyo al que solo llega este tramo (sin voladizo ni carga en el nudo): su reacción sale directamente del tramo
+    const direct = id => !!c.model.supports.find(sp => sp.node === id) && c.elements.filter(e => e.S === id || e.E === id).length === 1 &&
+      !c.chains.some(ch => ch.attach === id) && !c.model.nodalLoads.some(l => l.node === id && Math.abs(l.Fy) > 1e-12);
+    c.directR = new Set(c.model.supports.map(sp => sp.node).filter(direct));
+    let h = '<p>Con los momentos de extremo ya conocidos, se aísla cada tramo con sus cargas. En sus extremos actúan esos momentos (conocidos) y las reacciones verticales del tramo (incógnitas), que se suponen hacia arriba ↑; si salen negativas, van hacia abajo. Para cada tramo: +↺ ΣM respecto al extremo izquierdo = 0 da la reacción del extremo derecho, y ΣF<sub>y</sub> = 0 da la del izquierdo. Si a un apoyo solo llega ese tramo, esa es directamente su reacción; si llegan dos, R<sub>BA</sub> es la parte que aporta el tramo BA y la reacción del apoyo es la suma. x se mide desde el extremo izquierdo; momentos positivos en sentido antihorario ↺.</p>';
     c.spanV = {};
     c.elements.forEach(e => {
       const lk = e.c > 0 ? 0 : 1, rk = 1 - lk;                 // extremo izquierdo / derecho
@@ -576,7 +580,8 @@
       const tolV = 1e-6 * (1 + Math.abs(sumR) + Math.abs(e.V[0]));
       if (Math.abs(VL - e.V[lk] * e.c) > tolV || Math.abs(VR - e.V[rk] * e.c) > tolV) console.warn('[FEYStruc] equilibrio del tramo distinto de los cortantes', c.lab(e.S) + c.lab(e.E), VL, VR, e.V[lk] * e.c, e.V[rk] * e.c);
       c.spanV[Lid + ':' + e.S + ':' + e.E] = VL; c.spanV[Rid + ':' + e.S + ':' + e.E] = VR;
-      const VLn = `V<sub>${Ln}${Rn}</sub>`, VRn = `V<sub>${Rn}${Ln}</sub>`;
+      const rName = (id, a, b) => (direct(id) ? [F.sym(a, 'y'), `${a}${sub('y')}`] : [`R<sub>${a}${b}</sub>`, `R${sub(a + b)}`]);
+      const [VLn, VLs] = rName(Lid, Ln, Rn), [VRn, VRs] = rName(Rid, Rn, Ln);
       const MLn = `M<sub>${Ln}${Rn}</sub>`, MRn = `M<sub>${Rn}${Ln}</sub>`;
       // figura: el tramo sin apoyos, con sus cargas, los momentos de extremo y las dos fuerzas incógnita
       const m = spanModel(c, e, null);
@@ -585,12 +590,12 @@
       const fbd = [];
       if (Math.abs(ML) > 1e-9) fbd.push({ x: Ln0.x, y: Ln0.y, kind: 'M', dir: Math.sign(ML), side: -1, text: `M${sub(Ln + Rn)} = ${n3(Math.abs(ML))}` });
       if (Math.abs(MR) > 1e-9) fbd.push({ x: Rn0.x, y: Rn0.y, kind: 'M', dir: Math.sign(MR), side: 1, text: `M${sub(Rn + Ln)} = ${n3(Math.abs(MR))}` });
-      fbd.push({ x: Ln0.x, y: Ln0.y, kind: 'Fy', dir: 1, side: 1, unknown: true, text: `V${sub(Ln + Rn)}` });
-      fbd.push({ x: Rn0.x, y: Rn0.y, kind: 'Fy', dir: 1, side: -1, unknown: true, text: `V${sub(Rn + Ln)}` });
+      fbd.push({ x: Ln0.x, y: Ln0.y, kind: 'Fy', dir: 1, side: 1, unknown: true, text: VLs });
+      fbd.push({ x: Rn0.x, y: Rn0.y, kind: 'Fy', dir: 1, side: -1, unknown: true, text: VRs });
       const stations = femPieces(e).flatMap(p => (p.t === 'P' || p.t === 'C' ? [p.a] : [p.a, p.b])).map(x => (e.c > 0 ? x : Ls - x));
       const fig = ARM.render.snapshot(m, null, { w: 560, h: 310, reactions: false, fbd, dimPush: 62, chain: { a: [Ln0.x, Ln0.y], b: [Rn0.x, Rn0.y], at: stations } });
       h += `<div class="seg-block"><h4>Tramo ${Ln}${Rn} <small>L = ${n3(L)} ${lu()}</small></h4>`;
-      h += `<figure class="rfig">${fig}<figcaption>Tramo ${Ln}${Rn} aislado: cargas, momentos de extremo (valor absoluto, con su sentido) e incógnitas ${VLn} y ${VRn}.</figcaption></figure>`;
+      h += `<figure class="rfig">${fig}<figcaption>Tramo ${Ln}${Rn} aislado: cargas, momentos de extremo (valor absoluto, con su sentido) y reacciones ${VLn} y ${VRn} por hallar.</figcaption></figure>`;
       if (loads.some(q => q.R)) {
         h += `<p class="rsub">Cargas del tramo (resultante y su posición desde ${Ln})</p><ul class="rlist">` +
           loads.filter(q => q.R).map(q => `<li>${q.d}: R = <b>${n3(Math.abs(q.R))}</b> ${fu()} ${q.R > 0 ? '↓' : '↑'} en x = ${n3(q.x)} ${lu()}</li>`).join('') + '</ul>';
@@ -623,13 +628,22 @@
     const steps = [];
     if (c.beam && c.reac) {
       let h = beamSpansHtml(c);
-      h += '<h3>Reacciones</h3><p>En cada apoyo, la reacción vertical es la suma de las fuerzas V de los extremos de los tramos que llegan a él (menos las cargas aplicadas en el nudo y lo que transmite un voladizo); el momento de un empotramiento es el momento de extremo del tramo:</p>';
+      h += '<h3>Reacciones</h3><p>Las reacciones de los apoyos a los que llega un solo tramo ya se hallaron. En los apoyos a los que llegan dos tramos, la reacción es la suma de lo que aporta cada tramo (más lo que transmite un voladizo y menos la carga aplicada en el nudo). El momento de un empotramiento es el momento de extremo del tramo:</p>';
       c.reac.forEach(r => {
         const L = c.lab(r.id);
-        h += F.eqLine(`${F.sym(L, 'y')} =`, `${F.join(r.terms)} = ${n3(r.Ry)}`, fu());
+        if (c.directR.has(r.id)) {
+          const e = c.elements.find(x => x.S === r.id || x.E === r.id);
+          h += F.eqLine(`${F.sym(L, 'y')} =`, `<b>${n3(r.Ry)}</b> (tramo ${c.lab(e.S)}${c.lab(e.E)})`, fu());
+        } else {
+          const names = [];
+          c.elements.forEach(e => [0, 1].forEach(k => { if ((k === 0 ? e.S : e.E) === r.id) names.push(`R<sub>${L}${c.lab(k === 0 ? e.E : e.S)}</sub>`); }));
+          if (c.model.nodalLoads.some(l => l.node === r.id && Math.abs(l.Fy) > 1e-12)) names.push('carga en el nudo');
+          if (c.chains.some(ch => ch.attach === r.id)) names.push('voladizo');
+          h += F.eqLine(`${F.sym(L, 'y')} =`, `${names.length > 1 ? names.join(' + ') + ' = ' : ''}${F.join(r.terms)} = <b>${n3(r.Ry)}</b>`, fu());
+        }
         if (r.hasM) h += F.eqLine(`${F.sym('M', L)} =`, `${F.join(r.mterms)} = ${n3(r.Mr)}`, mu());
       });
-      steps.push({ title: 'Equilibrio de cada tramo y reacciones', html: h });
+      steps.push({ title: 'Reacciones: equilibrio de cada tramo', html: h });
       steps.push({ title: 'Diagrama de momento flector', html: `<figure class="rfig">${ARM.render.snapshot(c.model, c.resR, { w: 680, h: 320, diagram: 'M', loads: false })}<figcaption>Momento flector (lado de compresión).</figcaption></figure>` });
       return steps;
     }

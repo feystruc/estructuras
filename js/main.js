@@ -1,8 +1,9 @@
-/* Armazón — arranque de la aplicación y conexión entre módulos. */
+/* FEYStruc — arranque de la aplicación y conexión entre módulos. */
 (function (ARM) {
   'use strict';
   const M = ARM.M, R = ARM.render, U = ARM.units, Ed = ARM.editor, E = Ed.E, P = ARM.panels;
-  const STORE = 'armazon.model.v1', THEME = 'armazon.theme';
+  const STORE = 'feystruc.est.model', THEME = 'feystruc.est.theme'; // antes armazon.model.v1 y armazon.theme (ver ARM.store)
+  const OLD_STORE = 'armazon.model.v1', OLD_THEME = 'armazon.theme';
   let svg, result = null, cls = null, raf = 0;
 
   const $ = id => document.getElementById(id);
@@ -28,7 +29,7 @@
     if (ARM.player && !light) ARM.player.onResult();
   }
   function save() {
-    try { localStorage.setItem(STORE, M.snapshot()); } catch (e) { /* almacenamiento no disponible */ }
+    ARM.store.set(STORE, M.snapshot());
   }
   function updateUndo() {
     $('btnUndo').disabled = !M.undoStack.length;
@@ -185,7 +186,7 @@
 
   function setTheme(t) {
     if (t) document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
-    try { if (t) localStorage.setItem(THEME, t); else localStorage.removeItem(THEME); } catch (e) { /* */ }
+    if (t) ARM.store.set(THEME, t); else ARM.store.remove(THEME);
     redraw();
   }
   function currentTheme() {
@@ -202,7 +203,7 @@
   /* ---------- arranque ---------- */
   function init() {
     svg = $('canvas');
-    try { const t = localStorage.getItem(THEME); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { /* */ }
+    { const t = ARM.store.get(THEME, OLD_THEME); if (t) document.documentElement.setAttribute('data-theme', t); }
 
     const api = {
       redraw, changed, selectionChanged, toolChanged, toast, fitIfOutside,
@@ -280,7 +281,7 @@
 
     // modelo inicial
     let stored = null;
-    try { stored = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { stored = null; }
+    try { stored = JSON.parse(ARM.store.get(STORE, OLD_STORE) || 'null'); } catch (e) { stored = null; }
     if (stored && Array.isArray(stored.nodes) && stored.nodes.length) loadModel(stored);
     else {
       const m = ARM.examples.make(0);

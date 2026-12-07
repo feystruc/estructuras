@@ -5,8 +5,24 @@
 (function (ARM) {
   'use strict';
 
+  /* Almacenamiento propio de la calculadora estructural (claves feystruc.est.*), separado de la versión con Suelos,
+     que en feystruc.github.io comparte el mismo dominio y usa las claves armazon.*. Fuera de ese dominio (local,
+     claude.ai), si la clave nueva no existe se toma una vez la antigua, para no perder lo guardado antes. */
+  const SHARED_HOST = /(^|\.)feystruc\.github\.io$/i.test(location.hostname);
+  ARM.store = {
+    get(key, oldKey) {
+      try {
+        let v = localStorage.getItem(key);
+        if (v == null && oldKey && !SHARED_HOST) v = localStorage.getItem(oldKey);
+        return v;
+      } catch (e) { return null; }
+    },
+    set(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* almacenamiento no disponible */ } },
+    remove(key) { try { localStorage.removeItem(key); } catch (e) { /* */ } },
+  };
+
   const KIP = 4.4482216152605, FT = 0.3048, IN = 0.0254, KGF = 9.80665e-3, LB = KIP / 1000;
-  const STORE = 'armazon.units.custom';
+  const STORE = 'feystruc.est.units', OLD_STORE = 'armazon.units.custom';
 
   // [símbolo, factor a SI interno]
   const SYSTEMS = {
@@ -46,7 +62,7 @@
   };
 
   let overrides = {};
-  try { overrides = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { overrides = {}; }
+  try { overrides = JSON.parse(ARM.store.get(STORE, OLD_STORE) || '{}') || {}; } catch (e) { overrides = {}; }
   let curId = 'SI', cur = SYSTEMS.SI;
 
   /* ---------- unidades coherentes: todo derivado de la fuerza y la longitud ---------- */
@@ -82,7 +98,7 @@
       if (ks.length) cur.name = base.name + ' (con unidades personalizadas: ' + ks.map(k => o[k]).join(', ') + ')';
     }
   }
-  function saveOverrides() { try { localStorage.setItem(STORE, JSON.stringify(overrides)); } catch (e) { /* */ } }
+  function saveOverrides() { ARM.store.set(STORE, JSON.stringify(overrides)); }
 
   /** notación científica como en Excel: 2.1E+08, 3.5E-05 */
   function expo(v, digits = 4) {

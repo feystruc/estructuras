@@ -191,8 +191,13 @@
   /* ---------- cotas ---------- */
   /** Separación de la cota (px, con signo sobre la normal n de la barra): la guardada al arrastrarla
       (b.dim) o, por defecto, del lado donde no se dibujan las cargas de la barra. */
+  let DIM_PUSH = 0; // px extra de separación de las cotas automáticas (solo durante snapshot con opts.dimPush)
   function dimOffset(model, b, g, nx, ny) {
     if (typeof b.dim === 'number') return b.dim;
+    const o = dimAuto(model, b, g, nx, ny);
+    return o + Math.sign(o) * DIM_PUSH;
+  }
+  function dimAuto(model, b, g, nx, ny) {
     let pos = false, neg = false;
     for (const l of model.memberLoads) {
       if (l.member !== b.id) continue;
@@ -684,6 +689,26 @@
     return s;
   }
 
+  /** Cuerpo libre de un tramo (informes): momentos y fuerzas en los nudos.
+      list: [{ x, y, kind: 'M' | 'Fy', dir: +1 (antihorario / hacia arriba) o −1, text, unknown, side: −1 (izquierda) | +1 }]. */
+  function fbdMarks(list) {
+    let known = '', unk = '', tk = '', tu = '';
+    list.forEach(m => {
+      const [x, y] = toS(m.x, m.y), side = m.side || 1;
+      let g = '', t = '';
+      if (m.kind === 'M') {
+        g = arc(x, y, 20, m.dir > 0);
+        t = label(x + side * 14, y - 64, m.text, m.unknown ? 'ftxt' : 'rtxt');
+      } else {
+        const len = 44, y0 = y + 26;
+        g = m.dir > 0 ? arrow(x, y0 + len, x, y0) : arrow(x, y0, x, y0 + len);
+        t = label(x + side * 10, y0 + len + 13, m.text, m.unknown ? 'ftxt' : 'rtxt');
+      }
+      if (m.unknown) { unk += g; tu += t; } else { known += g; tk += t; }
+    });
+    return `<g class="g-react">${known}${tk}</g><g class="g-fbd">${unk}${tu}</g>`;
+  }
+
   /** Imagen SVG independiente de la estructura (para informes). */
   function snapshot(model, res, opts = {}) {
     const W = opts.w || 680, H = opts.h || 300;
@@ -703,6 +728,7 @@
     const vshow = model.view.showLengths;
     // cotas parciales (posición de las cargas): junto a la barra; la cota total se aleja para dejarles espacio
     const restore = [];
+    DIM_PUSH = opts.dimPush || 0;
     const chain = opts.chain && opts.chain.at && opts.chain.at.length ? chainDim(model, opts.chain, restore) : '';
     const parts = [
       showRes ? diagrams(model, res, st) : '',
@@ -714,9 +740,11 @@
       reactions(model, res, st),
       nodesLayer(model, st),
       opts.notes ? notes(opts.notes, st) : '',
+      opts.fbd ? fbdMarks(opts.fbd) : '',
     ];
     model.view.showLengths = vshow;
     restore.forEach(([b, d]) => { if (d === undefined) delete b.dim; else b.dim = d; });
+    DIM_PUSH = 0;
     Object.assign(V, save);
     return `<svg class="fig" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">${parts.join('')}</svg>`;
   }
@@ -733,8 +761,8 @@
     if (cuts.length < 3) return ''; // solo los extremos: basta la cota total
     const b0 = model.members[0];
     const sg = b0 ? Math.sign(dimOffset(model, b0, memberGeom(b0), nx, ny)) || 1 : 1;
-    model.members.forEach(b => { restore.push([b, b.dim]); b.dim = sg * 72; });
-    const o = sg * 40, tx = (x2 - x1) / Ls, ty = (y2 - y1) / Ls, k = 7;
+    model.members.forEach(b => { restore.push([b, b.dim]); b.dim = sg * (72 + DIM_PUSH); });
+    const o = sg * (40 + DIM_PUSH), tx = (x2 - x1) / Ls, ty = (y2 - y1) / Ls, k = 7;
     const P = x => [x1 + (x2 - x1) * x / Lw, y1 + (y2 - y1) * x / Lw];
     const tick = (x, y) => `<line class="dim-t" x1="${f(x - (tx + nx) * k / 2)}" y1="${f(y - (ty + ny) * k / 2)}" x2="${f(x + (tx + nx) * k / 2)}" y2="${f(y + (ty + ny) * k / 2)}"/>`;
     let s = '<g class="dim">', labels = '';

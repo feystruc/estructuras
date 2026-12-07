@@ -541,9 +541,98 @@
     return h;
   }
 
-  /** Cortantes de extremo, reacciones y diagrama. */
+  /** Vigas: cada tramo aislado (cuerpo libre) con sus cargas, los momentos de extremo ya hallados y las fuerzas
+      verticales de sus extremos como incógnitas; ΣM y ΣF dan esas fuerzas. x se mide desde el extremo izquierdo. */
+  function beamSpansHtml(c) {
+    const sub = t => `<tspan baseline-shift="sub" font-size="75%">${t}</tspan>`;
+    let h = '<p>Con los momentos de extremo ya conocidos, se aísla cada tramo con sus cargas. En sus extremos actúan esos momentos (conocidos) y una fuerza vertical (incógnita), que se supone hacia arriba ↑; si sale negativa, va hacia abajo. Para cada tramo: +↺ ΣM respecto al extremo izquierdo = 0 da la fuerza del extremo derecho, y ΣF<sub>y</sub> = 0 da la del izquierdo. x se mide desde el extremo izquierdo; momentos positivos en sentido antihorario ↺.</p>';
+    c.spanV = {};
+    c.elements.forEach(e => {
+      const lk = e.c > 0 ? 0 : 1, rk = 1 - lk;                 // extremo izquierdo / derecho
+      const Lid = lk === 0 ? e.S : e.E, Rid = lk === 0 ? e.E : e.S;
+      const Ln = c.lab(Lid), Rn = c.lab(Rid), L = e.L, Ls = e.Lsi;
+      const ML = e.Mend[lk], MR = e.Mend[rk];
+      const xl = x => (e.c > 0 ? x : Ls - x);                   // abscisa (SI) desde el extremo izquierdo
+      // cargas del tramo como fuerzas verticales hacia abajo (R > 0) en x̄, y pares (C, antihorario +)
+      const loads = [];
+      femPieces(e).forEach(p => {
+        const g = e.c > 0 ? 1 : -1; // w > 0 es carga en −y local; en global, hacia abajo si la barra va a la derecha
+        if (p.t === 'P') loads.push({ R: g * fF(p.P), x: fL(xl(p.a)), d: `P = ${n3(Math.abs(fF(p.P)))} ${fu()}` });
+        else if (p.t === 'C') loads.push({ C: fM(p.M), d: `par ${n3(Math.abs(fM(p.M)))} ${mu()} ${p.M > 0 ? '↺' : '↻'}` });
+        else {
+          const a = p.a, b = p.b, w1 = p.t === 'U' ? p.w : p.w1, w2 = p.t === 'U' ? p.w : p.w2;
+          const R = (w1 + w2) / 2 * (b - a);
+          const xb = Math.abs(w1 + w2) < 1e-12 ? (a + b) / 2 : a + (b - a) * (w1 + 2 * w2) / (3 * (w1 + w2));
+          const W = v => n3(Math.abs(U.fromSI('dist', v)));
+          const [wl, wr] = e.c > 0 ? [w1, w2] : [w2, w1]; // de izquierda a derecha
+          const d = p.t === 'U' ? `${W(w1)} ${U.u('dist')} × ${n3(fL(b - a))} ${lu()}` : `½(${W(wl)} + ${W(wr)}) ${U.u('dist')} × ${n3(fL(b - a))} ${lu()}`;
+          loads.push({ R: g * fF(R), x: fL(xl(xb)), d });
+        }
+      });
+      const sumR = loads.reduce((s2, q) => s2 + (q.R || 0), 0);
+      const sumRx = loads.reduce((s2, q) => s2 + (q.R ? q.R * q.x : 0), 0);
+      const sumC = loads.reduce((s2, q) => s2 + (q.C || 0), 0);
+      const VR = (sumRx - sumC - ML - MR) / L, VL = sumR - VR;
+      const tolV = 1e-6 * (1 + Math.abs(sumR) + Math.abs(e.V[0]));
+      if (Math.abs(VL - e.V[lk] * e.c) > tolV || Math.abs(VR - e.V[rk] * e.c) > tolV) console.warn('[FEYStruc] equilibrio del tramo distinto de los cortantes', c.lab(e.S) + c.lab(e.E), VL, VR, e.V[lk] * e.c, e.V[rk] * e.c);
+      c.spanV[Lid + ':' + e.S + ':' + e.E] = VL; c.spanV[Rid + ':' + e.S + ':' + e.E] = VR;
+      const VLn = `V<sub>${Ln}${Rn}</sub>`, VRn = `V<sub>${Rn}${Ln}</sub>`;
+      const MLn = `M<sub>${Ln}${Rn}</sub>`, MRn = `M<sub>${Rn}${Ln}</sub>`;
+      // figura: el tramo sin apoyos, con sus cargas, los momentos de extremo y las dos fuerzas incógnita
+      const m = spanModel(c, e, null);
+      m.supports = [];
+      const Ln0 = c.node(Lid), Rn0 = c.node(Rid);
+      const fbd = [];
+      if (Math.abs(ML) > 1e-9) fbd.push({ x: Ln0.x, y: Ln0.y, kind: 'M', dir: Math.sign(ML), side: -1, text: `M${sub(Ln + Rn)} = ${n3(Math.abs(ML))}` });
+      if (Math.abs(MR) > 1e-9) fbd.push({ x: Rn0.x, y: Rn0.y, kind: 'M', dir: Math.sign(MR), side: 1, text: `M${sub(Rn + Ln)} = ${n3(Math.abs(MR))}` });
+      fbd.push({ x: Ln0.x, y: Ln0.y, kind: 'Fy', dir: 1, side: 1, unknown: true, text: `V${sub(Ln + Rn)}` });
+      fbd.push({ x: Rn0.x, y: Rn0.y, kind: 'Fy', dir: 1, side: -1, unknown: true, text: `V${sub(Rn + Ln)}` });
+      const stations = femPieces(e).flatMap(p => (p.t === 'P' || p.t === 'C' ? [p.a] : [p.a, p.b])).map(x => (e.c > 0 ? x : Ls - x));
+      const fig = ARM.render.snapshot(m, null, { w: 560, h: 310, reactions: false, fbd, dimPush: 62, chain: { a: [Ln0.x, Ln0.y], b: [Rn0.x, Rn0.y], at: stations } });
+      h += `<div class="seg-block"><h4>Tramo ${Ln}${Rn} <small>L = ${n3(L)} ${lu()}</small></h4>`;
+      h += `<figure class="rfig">${fig}<figcaption>Tramo ${Ln}${Rn} aislado: cargas, momentos de extremo (valor absoluto, con su sentido) e incógnitas ${VLn} y ${VRn}.</figcaption></figure>`;
+      if (loads.some(q => q.R)) {
+        h += `<p class="rsub">Cargas del tramo (resultante y su posición desde ${Ln})</p><ul class="rlist">` +
+          loads.filter(q => q.R).map(q => `<li>${q.d}: R = <b>${n3(Math.abs(q.R))}</b> ${fu()} ${q.R > 0 ? '↓' : '↑'} en x = ${n3(q.x)} ${lu()}</li>`).join('') + '</ul>';
+      }
+      if (loads.some(q => q.C)) h += `<p class="rnote">${loads.filter(q => q.C).map(q => q.d).join('; ')}.</p>`;
+      // +↺ ΣM respecto al extremo izquierdo
+      const mt = [];
+      if (Math.abs(ML) > 1e-12) mt.push({ sign: Math.sign(ML), txt: n3(Math.abs(ML)) });
+      if (Math.abs(MR) > 1e-12) mt.push({ sign: Math.sign(MR), txt: n3(Math.abs(MR)) });
+      loads.forEach(q => {
+        if (q.R) mt.push({ sign: -Math.sign(q.R), txt: `${n3(Math.abs(q.R))}(${n3(q.x)})` });
+        if (q.C) mt.push({ sign: Math.sign(q.C), txt: n3(Math.abs(q.C)) });
+      });
+      mt.push({ sign: 1, txt: `${VRn}(${n3(L)})` });
+      h += `<p class="rsub">Equilibrio del tramo</p>`;
+      h += F.eqLine(`+↺ ΣM<sub>${Ln}</sub> = 0:`, `${F.join(mt)} = 0`, '');
+      h += F.eqLine(`${VRn} =`, `<b>${n3(VR)}</b>`, fu());
+      const ft = [{ sign: 1, txt: VLn }, { sign: 1, txt: `(${n3(VR)})` }];
+      loads.forEach(q => { if (q.R) ft.push({ sign: -Math.sign(q.R), txt: n3(Math.abs(q.R)) }); });
+      h += F.eqLine('+↑ ΣF<sub>y</sub> = 0:', `${F.join(ft)} = 0`, '');
+      h += F.eqLine(`${VLn} =`, `<b>${n3(VL)}</b>`, fu());
+      h += `<p class="rvals">${VLn} = ${n3(Math.abs(VL))} ${fu()} ${VL >= 0 ? '↑' : '↓'} · ${VRn} = ${n3(Math.abs(VR))} ${fu()} ${VR >= 0 ? '↑' : '↓'}</p>`;
+      h += '</div>';
+    });
+    return h;
+  }
+
+  /** Vigas: equilibrio de cada tramo y reacciones. Pórticos: cortantes de extremo y reacciones. Luego el diagrama. */
   function shearSteps(c) {
     const steps = [];
+    if (c.beam && c.reac) {
+      let h = beamSpansHtml(c);
+      h += '<h3>Reacciones</h3><p>En cada apoyo, la reacción vertical es la suma de las fuerzas V de los extremos de los tramos que llegan a él (menos las cargas aplicadas en el nudo y lo que transmite un voladizo); el momento de un empotramiento es el momento de extremo del tramo:</p>';
+      c.reac.forEach(r => {
+        const L = c.lab(r.id);
+        h += F.eqLine(`${F.sym(L, 'y')} =`, `${F.join(r.terms)} = ${n3(r.Ry)}`, fu());
+        if (r.hasM) h += F.eqLine(`${F.sym('M', L)} =`, `${F.join(r.mterms)} = ${n3(r.Mr)}`, mu());
+      });
+      steps.push({ title: 'Equilibrio de cada tramo y reacciones', html: h });
+      steps.push({ title: 'Diagrama de momento flector', html: `<figure class="rfig">${ARM.render.snapshot(c.model, c.resR, { w: 680, h: 320, diagram: 'M', loads: false })}<figcaption>Momento flector (lado de compresión).</figcaption></figure>` });
+      return steps;
+    }
     let h = '<p>Con los momentos de extremo, el equilibrio de cada barra da los cortantes: <i>S</i><sub>i</sub> = <i>S</i><sub>0,i</sub> + (M<sub>ij</sub> + M<sub>ji</sub>)/L y <i>S</i><sub>j</sub> = <i>S</i><sub>0,j</sub> − (M<sub>ij</sub> + M<sub>ji</sub>)/L, donde S<sub>0</sub> son las reacciones de la barra simplemente apoyada con sus cargas (perpendiculares a la barra, positivas en el sentido del eje y local).</p>';
     h += `<div class="tblwrap"><table class="rtbl"><thead><tr><th>Barra</th><th>L (${lu()})</th><th>S<sub>0,i</sub></th><th>S<sub>0,j</sub></th><th>(M<sub>ij</sub>+M<sub>ji</sub>)/L</th><th>S<sub>i</sub> (${fu()})</th><th>S<sub>j</sub> (${fu()})</th></tr></thead><tbody>` +
       c.elements.map(e => `<tr><td>${e.name}</td><td>${n3(e.L)}</td><td>${n3(e.S0[0])}</td><td>${n3(e.S0[1])}</td><td>${n3((e.Mend[0] + e.Mend[1]) / e.L)}</td><td><b>${n3(e.V[0])}</b></td><td><b>${n3(e.V[1])}</b></td></tr>`).join('') + '</tbody></table></div>';

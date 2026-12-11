@@ -332,7 +332,9 @@
       K.push(c); RO.push(k0 - ext);
       eqs.push({ kind: 'θ', id, ends, ext, Mext: Mext[id] || 0, Cch: Cch[id] || 0 });
     });
-    for (let t = 0; t < nT; t++) {
+    // con pisos, como en clase: primero el cortante del piso de arriba y al final el del primer piso
+    const tOrder = new Array(nT).fill(0).map((_, t) => (stories ? nT - 1 - t : t));
+    for (const t of tOrder) {
       if (stories) {
         /* Cortante del piso t+1: cada columna, con ΣM respecto a su base, da V = (M_sup + M_inf + M_cargas)/h (fuerza → que
            recibe la columna en su extremo superior); la parte de arriba del corte: ΣFx = 0 ⇒ ΣV = carga horizontal de arriba. */
@@ -1068,7 +1070,7 @@
   }
 
   function storyEqHtml(c, q, i) {
-    const k = q.t + 1, nm = c.names[i];
+    const k = q.t + 1, nm = c.names[c.nR + q.t];
     let h = `<div class="seg-block"><h4>Ecuación de cortante del piso ${k} <small>(${nm}: ${c.swayInfo[q.t].desc})</small></h4>`;
     h += `<p>Se cortan las columnas del piso ${k} y se aísla la parte de arriba. Cada columna, con +↺ ΣM respecto a su base, da su cortante <b>V = (M<sub>sup</sub> + M<sub>inf</sub>)/h</b>. En la parte de arriba, <b>ΣF<sub>x</sub> = 0</b>: la suma de los cortantes de las columnas es igual a la carga horizontal que hay por encima del corte.</p>`;
     h += storyFigs(c, q);

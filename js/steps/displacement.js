@@ -703,8 +703,129 @@
   }
 
   /** Vigas: equilibrio de cada tramo y reacciones. Pórticos: cortantes de extremo y reacciones. Luego el diagrama. */
+  /** Pórticos de columnas verticales y vigas horizontales: cortantes de columnas (V = (M_sup + M_inf)/h), de vigas
+      (V = V₀ ± (M_ij + M_ji)/L), reacciones bajando nudo por nudo y diagramas de V y M. null si no aplica. */
+  function frameShearSteps(c) {
+    const vert = e => Math.abs(e.c) < 1e-9, hor = e => Math.abs(e.s) < 1e-9;
+    if (!c.elements.every(e => vert(e) || hor(e)) || c.elements.some(e => e.kind === 'hh')) return null;
+    const node = c.node, L = c.lab;
+    const loaded = e => Math.abs(e.S0[0]) > 1e-9 || Math.abs(e.S0[1]) > 1e-9;
+    const sum = e => e.Mend[0] + e.Mend[1];
+    // columnas: extremo superior/inferior y fuerza horizontal (→ positiva) sobre la columna en cada extremo
+    const cols = c.elements.filter(vert).map(e => {
+      const top = node(e.S).y > node(e.E).y ? 0 : 1, bot = 1 - top;
+      return { e, top, bot, T: top === 0 ? e.S : e.E, B: top === 0 ? e.E : e.S, Ft: -e.s * e.V[top], Fb: -e.s * e.V[bot], V0t: -e.s * e.S0[top] };
+    }).sort((p, q) => (node(q.T).y - node(p.T).y) || (node(p.T).x - node(q.T).x));
+    const beams = c.elements.filter(e => !vert(e)).map(e => {
+      const lk = e.c > 0 ? 0 : 1, rk = 1 - lk;
+      return { e, lk, rk, Lid: lk === 0 ? e.S : e.E, Rid: lk === 0 ? e.E : e.S, up: [e.V[0] * e.c, e.V[1] * e.c], up0: [e.S0[0] * e.c, e.S0[1] * e.c] };
+    });
+    const upAt = (b, id) => b.up[(b.e.S === id) ? 0 : 1];
+    let h = '<p>Con los momentos de extremo ya conocidos, se aísla cada barra.</p>';
+    // --- columnas ---
+    if (cols.length) {
+      h += '<h3>Columnas</h3><p>Con +↺ ΣM respecto a la base de la columna: <b>V = (M<sub>arriba</sub> + M<sub>abajo</sub>)/h</b>. V actúa hacia la derecha en el extremo de arriba y hacia la izquierda en el de abajo (si sale negativo, al revés).</p>';
+      h += `<div class="tblwrap"><table class="rtbl"><thead><tr><th>Columna</th><th>Cálculo</th><th>V (${fu()})</th></tr></thead><tbody>` + cols.map(k => {
+        const e = k.e, nm = `${L(k.T)}${L(k.B)}`;
+        const calc = `(${n3(e.Mend[k.top])} ${sum(e) - e.Mend[k.top] < 0 ? F.MINUS : '+'} ${n3(Math.abs(e.Mend[k.bot]))})/${n3(e.L)}`;
+        if (!loaded(e)) return `<tr><td>${nm} (h = ${n3(e.L)})</td><td class="lt">${calc}</td><td><b>${n3(k.Ft)}</b></td></tr>`;
+        return `<tr><td>${nm} (h = ${n3(e.L)})</td><td class="lt">arriba: V₀ + ${calc} = ${n3(k.V0t)} ${sum(e) < 0 ? F.MINUS : '+'} ${n3(Math.abs(sum(e) / e.L))}; abajo: ${n3(-k.Fb)}</td><td><b>${n3(k.Ft)}</b> / <b>${n3(-k.Fb)}</b></td></tr>`;
+      }).join('') + '</tbody></table></div>';
+      if (cols.some(k => loaded(k.e))) h += '<p class="rnote">En una columna con carga, V₀ es la reacción de la columna simplemente apoyada con esa carga y el cortante cambia de arriba a abajo.</p>';
+      if (c.stories) h += '<p class="rvals">Comprobación: ' + c.eqs.filter(q => q.story).map(q => `piso ${q.t + 1}: ${q.cols.map(ci => n3(-ci.e.s * ci.e.V[ci.top])).join(' + ')} = ${n3(q.cols.reduce((s, ci) => s + (-ci.e.s * ci.e.V[ci.top]), 0))} (carga ${n3(q.H)}) ${Math.abs(q.cols.reduce((s, ci) => s + (-ci.e.s * ci.e.V[ci.top]), 0) - q.H) < 1e-6 * (1 + Math.abs(q.H)) ? '✓' : ''}`).join(' · ') + '</p>';
+    }
+    // --- vigas ---
+    if (beams.length) {
+      h += '<h3>Vigas</h3><p>Viga simple con su carga (V₀) más la corrección por los momentos de extremo: <b>V<sub>izq</sub> = V₀ + (M<sub>ij</sub> + M<sub>ji</sub>)/L</b> y <b>V<sub>der</sub> = V₀ − (M<sub>ij</sub> + M<sub>ji</sub>)/L</b>. Positivo hacia arriba ↑.</p>';
+      beams.forEach(b => {
+        const e = b.e, Ln = L(b.Lid), Rn = L(b.Rid), corr = sum(e) / e.L;
+        const v0l = b.up0[b.lk], v0r = b.up0[b.rk];
+        h += `<div class="seg-block"><h4>Viga ${Ln}${Rn} <small>L = ${n3(e.L)} ${lu()}</small></h4>`;
+        h += Math.abs(v0l - v0r) < 1e-9 ? F.eqLine('V₀ =', n3(v0l), fu()) : F.eqLine('V₀ =', `${n3(v0l)} (${Ln}), ${n3(v0r)} (${Rn})`, fu());
+        h += F.eqLine(`(${endName(c, e, 0)} + ${endName(c, e, 1)})/L =`, `(${n3(e.Mend[0])} ${e.Mend[1] < 0 ? F.MINUS : '+'} ${n3(Math.abs(e.Mend[1]))})/${n3(e.L)} = ${n3(corr)}`, '');
+        h += F.eqLine(`V<sub>${Ln}</sub> =`, `${n3(v0l)} ${corr < 0 ? F.MINUS : '+'} ${n3(Math.abs(corr))} = <b>${n3(b.up[b.lk])}</b>`, fu() + ` ${b.up[b.lk] >= 0 ? '↑' : '↓'}`);
+        h += F.eqLine(`V<sub>${Rn}</sub> =`, `${n3(v0r)} ${corr < 0 ? '+' : F.MINUS} ${n3(Math.abs(corr))} = <b>${n3(b.up[b.rk])}</b>`, fu() + ` ${b.up[b.rk] >= 0 ? '↑' : '↓'}`) + '</div>';
+      });
+    }
+    const steps = [{ title: 'Cortantes en los extremos', html: h }];
+
+    // --- reacciones: se baja nudo por nudo ---
+    const colBelow = id => cols.filter(k => k.T === id), colAbove = id => cols.filter(k => k.B === id);
+    const P = new Map(); // carga vertical que baja por cada columna (compresión +)
+    const ids = c.endNodes.slice().sort((a, b) => node(b).y - node(a).y);
+    const lines = [];
+    const nodeTerms = id => {
+      const t = [];
+      beams.forEach(b => { if (b.e.S === id || b.e.E === id) { const v = upAt(b, id); t.push({ v, txt: n3(Math.abs(v)), from: `viga ${b.e.name}` }); } });
+      colAbove(id).forEach(k => { const v = P.get(k); t.push({ v, txt: n3(Math.abs(v)), from: `columna ${L(k.T)}${L(k.B)}` }); });
+      c.model.nodalLoads.forEach(l => { if (l.node === id && l.Fy) { const v = -fF(l.Fy); t.push({ v, txt: n3(Math.abs(v)), from: 'carga en el nudo' }); } });
+      c.chains.forEach(ch => { if (ch.attach === id && Math.abs(ch.Fy) > 1e-12) t.push({ v: -ch.Fy, txt: n3(Math.abs(ch.Fy)), from: 'voladizo' }); });
+      return t;
+    };
+    const tj = t => F.join(t.map(x => ({ sign: Math.sign(x.v) || 1, txt: `${x.txt} <small>(${x.from})</small>` })));
+    for (const id of ids) {
+      if (c.supAt(id)) continue;
+      const below = colBelow(id);
+      if (below.length !== 1) { if (nodeTerms(id).length) return steps.concat(oldReac(c)); continue; }
+      const t = nodeTerms(id), v = t.reduce((s, x) => s + x.v, 0);
+      P.set(below[0], v);
+      lines.push(F.eqLine(`Columna ${L(below[0].T)}${L(below[0].B)}:`, `${t.length ? tj(t) : '0'}${t.length > 1 ? ` = ${n3(v)}` : ''}`, fu()));
+    }
+    let hr = '<p><b>Horizontales:</b> en la base de cada columna la reacción es la fuerza de la columna sobre el apoyo cambiada de signo: R<sub>x</sub> = −V (hacia la izquierda si V es positivo). <b>Momentos:</b> el momento de extremo de la barra en el empotramiento. <b>Verticales:</b> lo que cada viga apoya en un nudo baja por la columna de ese nudo; se va bajando de arriba hacia abajo (positivo ↓ en las columnas, es decir, compresión).</p>';
+    if (lines.length) hr += '<p class="rsub">Carga vertical que baja por cada columna</p>' + lines.join('');
+    hr += '<p class="rsub">Reacciones</p>';
+    let ok = true;
+    c.model.supports.forEach(sp => {
+      const f = SUP()[sp.type];
+      if (!f) return;
+      const id = sp.node, Ln = L(id), rr = c.resR.reactions.find(r => r.node === id);
+      // horizontal
+      const hb = beams.filter(b => b.e.S === id || b.e.E === id);
+      const above = colAbove(id);
+      const canX = !!(rr && Math.abs(rr.Rx) > 1e-9) || (f.t && f.n);
+      if (canX) {
+        if (hb.length) { ok = false; return; }
+        let Rx = 0; const t = [];
+        above.forEach(k => { Rx += k.Fb; t.push({ sign: Math.sign(k.Fb) || 1, txt: n3(Math.abs(k.Fb)) }); });
+        c.model.nodalLoads.forEach(l => { if (l.node === id && l.Fx) { Rx -= fF(l.Fx); t.push({ sign: -Math.sign(l.Fx), txt: n3(Math.abs(fF(l.Fx))) }); } });
+        if (Math.abs(Rx - (rr ? fF(rr.Rx) : 0)) > 1e-6 * (1 + Math.abs(Rx))) ok = false;
+        hr += F.eqLine(`${F.sym(Ln, 'x')} =`, `${t.length > 1 ? F.join(t) + ' = ' : above.length === 1 && t.length === 1 && !(above[0].e.S0[0] || above[0].e.S0[1]) ? `${F.MINUS}V<sub>${L(above[0].T)}${L(above[0].B)}</sub> = ` : ''}<b>${n3(Rx)}</b>`, `${fu()} ${Math.abs(Rx) < 1e-9 ? '' : Rx > 0 ? '→' : '←'}`);
+      }
+      const t = nodeTerms(id), Ry = t.reduce((s, x) => s + x.v, 0);
+      if (Math.abs(Ry - (rr ? fF(rr.Ry) : 0)) > 1e-6 * (1 + Math.abs(Ry))) ok = false;
+      hr += F.eqLine(`${F.sym(Ln, 'y')} =`, `${t.length ? tj(t) + ' = ' : ''}<b>${n3(Ry)}</b>`, `${fu()} ${Math.abs(Ry) < 1e-9 ? '' : Ry > 0 ? '↑' : '↓'}`);
+      if (f.z) {
+        let Mr = 0; const mt = [];
+        c.elements.forEach(e => [0, 1].forEach(k => { if ((k === 0 ? e.S : e.E) === id) { Mr += e.Mend[k]; mt.push({ sign: Math.sign(e.Mend[k]) || 1, txt: `${n3(Math.abs(e.Mend[k]))}` }); } }));
+        c.model.nodalLoads.forEach(l => { if (l.node === id && l.M) { Mr -= fM(l.M); mt.push({ sign: -Math.sign(l.M), txt: n3(Math.abs(fM(l.M))) }); } });
+        c.chains.forEach(ch => { if (ch.attach === id) { Mr -= ch.C; mt.push({ sign: -Math.sign(ch.C), txt: n3(Math.abs(ch.C)) + ' (voladizo)' }); } });
+        hr += F.eqLine(`${F.sym('M', Ln)} =`, `${mt.length > 1 ? F.join(mt) + ' = ' : ''}<b>${n3(Mr)}</b>`, `${mu()} ${Mr >= 0 ? '↺' : '↻'}`);
+      }
+    });
+    if (!ok) return steps.concat(oldReac(c));
+    // comprobación ΣFy
+    const Rys = c.resR.reactions.map(r => fF(r.Ry)), sumR = Rys.reduce((s, v) => s + v, 0);
+    hr += `<p class="rvals">Comprobación ΣF<sub>y</sub>: ${Rys.map(n3).join(' + ').replace(/\+ −/g, F.MINUS + ' ')} = ${n3(sumR)} = carga vertical total ✓</p>`;
+    steps.push({ title: 'Reacciones', html: hr });
+    return steps;
+  }
+  function oldReac(c) {
+    const rows = c.resR.reactions.map(r => `<tr><td>${c.lab(r.node)}</td><td>${n3(fF(r.Rx))}</td><td>${n3(fF(r.Ry))}</td><td>${r.hasM ? n3(fM(r.M)) : '—'}</td></tr>`).join('');
+    return [{ title: 'Reacciones', html: `<p class="rnote">Salen del equilibrio de los nudos de apoyo con las fuerzas de extremo de las barras:</p><table class="rtbl"><thead><tr><th>Nudo</th><th>Rx (${fu()})</th><th>Ry (${fu()})</th><th>M (${mu()})</th></tr></thead><tbody>${rows}</tbody></table>` }];
+  }
+
   function shearSteps(c) {
     const steps = [];
+    if (!c.beam) {
+      const fs = frameShearSteps(c);
+      if (fs) {
+        fs.forEach(s => steps.push(s));
+        steps.push({ title: 'Diagramas de cortante y momento flector', html:
+          `<figure class="rfig">${ARM.render.snapshot(c.model, c.resR, { w: 680, h: 440, diagram: 'V', loads: false })}<figcaption>Fuerza cortante. En las columnas sin carga es constante; en las vigas con carga uniforme varía en línea recta y con carga triangular, en curva.</figcaption></figure>` +
+          `<figure class="rfig">${ARM.render.snapshot(c.model, c.resR, { w: 680, h: 440, diagram: 'M', loads: false })}<figcaption>Momento flector (lado de compresión).</figcaption></figure>` });
+        return steps;
+      }
+    }
     if (c.beam && c.reac) {
       let h = beamSpansHtml(c);
       h += '<h3>Reacciones</h3><p>Las reacciones de los apoyos a los que llega un solo tramo ya se hallaron. En los apoyos a los que llegan dos tramos, la reacción es la suma de lo que aporta cada tramo (más lo que transmite un voladizo y menos la carga aplicada en el nudo). El momento de un empotramiento es el momento de extremo del tramo:</p>';

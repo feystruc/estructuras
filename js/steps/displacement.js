@@ -30,7 +30,7 @@
   }
 
   /* ======================= núcleo ======================= */
-  function core(model, res) {
+  function core(model, res, opt) {
     const mat = model.material;
     if (model.members.some(b => b.type === 'truss')) return { fail: 'Solo para vigas y pórticos (sin barras de armadura).' };
     const used = F.usedNodes(model);
@@ -199,6 +199,45 @@
     const trans = {}; // id → [[ux por Δ_t], [uy por Δ_t]]
     endNodes.forEach(id => { const k = vIdx(id); trans[id] = [varCoef[2 * k], varCoef[2 * k + 1]]; });
     const swayInfo = free.map((fk, t) => { const vi = cols[fk], id = endNodes[Math.floor(vi / 2)], d = vi % 2 === 0 ? 'x' : 'y'; return { id, d, desc: `desplazamiento ${d === 'x' ? 'horizontal' : 'vertical'} de ${lab(id)}` }; });
+    /* Pórticos por pisos (como en clase): si todos los ladeos son horizontales, cada piso se mueve en bloque y las columnas
+       unen pisos consecutivos, se usa un Δ relativo por piso: el piso k se desplaza Δ₁ + … + Δₖ respecto a la base. */
+    const stories = opt && opt.story && nT > 0 ? storyForm() : null;
+    function storyForm() {
+      if (swayInfo.some(s => s.d !== 'x')) return null;
+      const lvlT = {};
+      for (const id of endNodes) {
+        const [ux, uy] = trans[id];
+        if (uy.some(v => Math.abs(v) > 1e-9)) return null;
+        const nz = ux.map((v, t) => [v, t]).filter(p => Math.abs(p[0]) > 1e-9);
+        if (nz.length > 1 || (nz.length === 1 && Math.abs(nz[0][0] - 1) > 1e-9)) return null;
+        lvlT[id] = nz.length ? nz[0][1] : -1;
+      }
+      const ys = new Array(nT).fill(null);
+      for (const id of endNodes) {
+        const t = lvlT[id];
+        if (t < 0) continue;
+        if (ys[t] == null) ys[t] = node(id).y; else if (Math.abs(ys[t] - node(id).y) > 1e-6) return null;
+      }
+      const order = ys.map((y, t) => t).sort((a, b) => ys[a] - ys[b]);
+      if (order.some((t, k) => k > 0 && ys[t] - ys[order[k - 1]] < 1e-6)) return null;
+      const lvl = {};
+      endNodes.forEach(id => { lvl[id] = lvlT[id] < 0 ? 0 : order.indexOf(lvlT[id]) + 1; });
+      const colsK = order.map(() => []);
+      for (const e of elements) {
+        const a = lvl[e.S], b = lvl[e.E];
+        if (a === b) continue;
+        if (Math.abs(a - b) !== 1 || Math.abs(e.c) > 1e-9) return null;
+        const top = a > b ? e.S : e.E, bot = a > b ? e.E : e.S;
+        if (node(top).y <= node(bot).y) return null;
+        colsK[Math.max(a, b) - 1].push(e);
+      }
+      if (colsK.some(l => !l.length)) return null;
+      endNodes.forEach(id => { trans[id] = [new Array(nT).fill(0).map((_, t) => (t < lvl[id] ? 1 : 0)), new Array(nT).fill(0)]; });
+      const info = order.map((t, k) => ({ id: swayInfo[t].id, d: 'x', story: k + 1,
+        desc: nT > 1 ? `desplazamiento horizontal del piso ${k + 1} respecto ${k ? `al piso ${k}` : 'a la base'}` : 'desplazamiento horizontal del piso' }));
+      swayInfo.splice(0, nT, ...info);
+      return { lvl, cols: colsK, y: order.map(t => ys[t]) };
+    }
 
     const nR = rot.length, n = nR + nT;
     if (n === 0) return { fail: 'La estructura no tiene giros ni desplazamientos desconocidos (con barras axialmente rígidas).' };
@@ -294,6 +333,44 @@
       eqs.push({ kind: 'θ', id, ends, ext, Mext: Mext[id] || 0, Cch: Cch[id] || 0 });
     });
     for (let t = 0; t < nT; t++) {
+      if (stories) {
+        /* Cortante del piso t+1: cada columna, con ΣM respecto a su base, da V = (M_sup + M_inf + M_cargas)/h (fuerza → que
+           recibe la columna en su extremo superior); la parte de arriba del corte: ΣFx = 0 ⇒ ΣV = carga horizontal de arriba. */
+        const colInfo = stories.cols[t].map(e => {
+          const top = stories.lvl[e.S] > stories.lvl[e.E] ? 0 : 1, B = node(top === 0 ? e.E : e.S);
+          let Ml = 0;
+          loads.forEach(l => {
+            const on = l.member != null ? e.members.some(b => b.id === l.member) : e.inner.some(qq => qq.id === l.node);
+            if (!on) return;
+            if (l.kind === 'M') { Ml += fM(l.M); return; }
+            Ml += fL(l.p[0] - B.x) * fF(l.F[1]) - fL(l.p[1] - B.y) * fF(l.F[0]);
+          });
+          const h = e.L;
+          return { e, top, bot: 1 - top, h, Ml, c: e.Mf[0].c.map((v, j) => (v + e.Mf[1].c[j]) / h), k: (e.Mf[0].k + e.Mf[1].k + Ml) / h };
+        });
+        let H = 0;
+        const Hterms = [];
+        loads.forEach(l => {
+          if (l.kind === 'M') return;
+          if (l.member != null && removedM.has(l.member)) return;
+          if (l.member == null && removedN.has(l.node)) return;
+          const e = l.member != null ? elemOfMember.get(l.member) : innerOf.has(l.node) ? innerOf.get(l.node).e : null;
+          if (e && stories.cols[t].indexOf(e) >= 0) return;
+          const d = e ? deltaAt(e, l.p, t) : trans[l.node] ? [trans[l.node][0][t], 0] : null;
+          const fx = fF(l.F[0]);
+          if (!d || Math.abs(d[0] - 1) > 1e-9 || Math.abs(fx) < 1e-12) return;
+          H += fx; Hterms.push({ sign: Math.sign(fx), txt: n3(Math.abs(fx)), node: l.member == null ? l.node : null, member: l.member });
+        });
+        chains.forEach(ch => {
+          const d = trans[ch.attach];
+          if (d && Math.abs(d[0][t] - 1) < 1e-9 && Math.abs(ch.Fx) > 1e-12) { H += ch.Fx; Hterms.push({ sign: Math.sign(ch.Fx), txt: `${n3(Math.abs(ch.Fx))} (voladizo)`, chain: ch }); }
+        });
+        const c = new Array(n).fill(0); let k0 = 0;
+        colInfo.forEach(ci => { ci.c.forEach((v, j) => { c[j] += v; }); k0 += ci.k; });
+        K.push(c); RO.push(k0 - H);
+        eqs.push({ kind: 'Δ', story: true, t, cols: colInfo, H, Hterms, ends: stories.cols[t], W: W[t], Wterms: Wterms[t] });
+        continue;
+      }
       const c = new Array(n).fill(0); let k0 = 0;
       const ends = [];
       elements.forEach(e => {
@@ -339,7 +416,7 @@
       if (mr) difReal = Math.max(difReal, Math.abs(e.Mend[k] - fM(it.b.n1 === nodeId ? mr.Q[2] : mr.Q[5])));
     }));
 
-    const out = { model, res, resR, chains, elements, rot, nR, nT, n, names, svgNames, swayInfo, trans, endNodes, rows, rowDesc, K, RO, z, q, EI0, symEI, eqs, W, Wterms, Mext, Cch, ok, dif, difReal: difReal / maxM, lab, node, supAt };
+    const out = { model, res, resR, chains, elements, rot, nR, nT, n, names, svgNames, swayInfo, trans, endNodes, rows, rowDesc, K, RO, z, q, EI0, symEI, eqs, W, Wterms, Mext, Cch, stories, ok, dif, difReal: difReal / maxM, lab, node, supAt };
     out.beam = elements.every(e => Math.abs(e.s) < 1e-9);
     if (out.beam) out.reac = beamReactions(out);
     return out;
@@ -903,6 +980,116 @@
     });
     return h;
   }
+  /* ---- ecuación de cortante de un piso (pórticos por pisos) ---- */
+  const r1 = v => (Math.round(v * 10) / 10).toString();
+  function sArrow(x1, y1, x2, y2, cls) {
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, hh = 8, w = 3.4;
+    const bx = x2 - ux * hh, by = y2 - uy * hh;
+    return `<g class="${cls}"><line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(bx)}" y2="${r1(by)}"/><polygon points="${r1(x2)},${r1(y2)} ${r1(bx - uy * w)},${r1(by + ux * w)} ${r1(bx + uy * w)},${r1(by - ux * w)}"/></g>`;
+  }
+  function sArc(cx, cy, r, ccw, cls) {
+    const rad = d => d * Math.PI / 180, Pt = t => [cx + r * Math.cos(rad(t)), cy - r * Math.sin(rad(t))];
+    const ts = -40, te = 220, [x0, y0] = Pt(ts), [x1, y1] = Pt(te);
+    let tip, dir;
+    if (ccw) { tip = [x1, y1]; dir = [-Math.sin(rad(te)), -Math.cos(rad(te))]; }
+    else { tip = [x0, y0]; dir = [Math.sin(rad(ts)), Math.cos(rad(ts))]; }
+    const hh = 7, w = 3, bx = tip[0] - dir[0] * hh + dir[0] * 3, by = tip[1] - dir[1] * hh + dir[1] * 3, tx = tip[0] + dir[0] * 3, ty = tip[1] + dir[1] * 3;
+    return `<g class="${cls}"><path d="M${r1(x0)},${r1(y0)} A${r},${r} 0 1 0 ${r1(x1)},${r1(y1)}" fill="none"/><polygon points="${r1(tx)},${r1(ty)} ${r1(bx - dir[1] * w)},${r1(by + dir[0] * w)} ${r1(bx + dir[1] * w)},${r1(by - dir[0] * w)}"/></g>`;
+  }
+  const sTxt = (x, y, t, cls, anchor = 'middle') => `<text x="${r1(x)}" y="${r1(y)}" text-anchor="${anchor}" class="${cls}">${t}</text>`;
+  const colNames = (c, ci) => { const e = ci.e, T = ci.top === 0 ? e.S : e.E, B = ci.top === 0 ? e.E : e.S; return { T, B, t: c.lab(T), b: c.lab(B) }; };
+
+  /** Dos figuras: (1) las columnas del piso aisladas, con sus momentos de extremo y el cortante V;
+      (2) la parte del pórtico por encima del corte, con las cargas horizontales y los cortantes V de las columnas cortadas. */
+  function storyFigs(c, q) {
+    const st = c.stories, k = q.t + 1, node = c.node;
+    // --- (1) columnas aisladas ---
+    const xs = q.cols.map(ci => node(ci.e.S).x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const ybs = q.cols.map(ci => node(colNames(c, ci).B).y), yts = q.cols.map(ci => node(colNames(c, ci).T).y);
+    const yb = Math.min(...ybs), yt = Math.max(...yts);
+    const W1 = 600, H1 = 290, mx = 130, my = 62;
+    const s1 = Math.min(x1 > x0 ? (W1 - 2 * mx) / (x1 - x0) : 1e9, (H1 - 2 * my) / Math.max(yt - yb, 1e-9));
+    const cx1 = W1 / 2 - (x0 + x1) / 2 * s1, cy1 = H1 / 2 + (yb + yt) / 2 * s1;
+    const P1 = (x, y) => [cx1 + x * s1, cy1 - y * s1];
+    let g1 = '';
+    q.cols.forEach(ci => {
+      const nm = colNames(c, ci), Tn = node(nm.T), Bn = node(nm.B);
+      const [xt, ytp] = P1(Tn.x, Tn.y), [xb, ybp] = P1(Bn.x, Bn.y);
+      g1 += `<line class="fb-beam" x1="${r1(xt)}" y1="${r1(ytp)}" x2="${r1(xb)}" y2="${r1(ybp)}"/>`;
+      g1 += sArc(xt, ytp, 17, true, 'fb-in') + sTxt(xt + 22, ytp - 22, svgSub('M', nm.t + nm.b), 'fb-ti', 'start');
+      g1 += sArc(xb, ybp, 17, true, 'fb-in') + sTxt(xb + 22, ybp + 30, svgSub('M', nm.b + nm.t), 'fb-ti', 'start');
+      g1 += sArrow(xt - 58, ytp, xt - 4, ytp, 'fb-in') + sTxt(xt - 34, ytp + 20, svgSub('V', nm.t + nm.b), 'fb-ti');
+      if (Math.abs(ci.Ml) < 1e-12) g1 += sArrow(xb + 4 + 54, ybp, xb + 4, ybp, 'fb-in') + sTxt(xb + 34, ybp - 9, svgSub('V', nm.t + nm.b), 'fb-ti');
+      g1 += `<circle cx="${r1(xt)}" cy="${r1(ytp)}" r="3" class="fb-nd"/><circle cx="${r1(xb)}" cy="${r1(ybp)}" r="3" class="fb-nd"/>`;
+      g1 += sTxt(xt - 9, ytp - 12, nm.t, 'fb-node', 'end') + sTxt(xb - 9, ybp + 17, nm.b, 'fb-node', 'end');
+      const xd = xt + 66;
+      g1 += `<line class="fb-dim" x1="${r1(xd)}" y1="${r1(ytp)}" x2="${r1(xd)}" y2="${r1(ybp - 18)}"/><line class="fb-dim" x1="${r1(xd - 4)}" y1="${r1(ytp)}" x2="${r1(xd + 4)}" y2="${r1(ytp)}"/>` +
+        sTxt(xd + 5, (ytp + ybp) / 2 + 4, `h = ${n3(ci.h)} ${lu()}`, 'fb-tk', 'start');
+    });
+    const fig1 = `<figure class="fbd"><svg viewBox="0 0 ${W1} ${H1}" role="img">${g1}</svg><figcaption>Columnas del piso ${k} aisladas. Momentos de extremo positivos antihorarios; V es la fuerza horizontal en el extremo superior, supuesta hacia la derecha${q.cols.every(ci => Math.abs(ci.Ml) < 1e-12) ? ' (en la base, la misma fuerza hacia la izquierda)' : ''}. +↺ ΣM respecto a la base: V·h = M<sub>sup</sub> + M<sub>inf</sub>.</figcaption></figure>`;
+
+    // --- (2) parte de arriba del corte ---
+    const up = c.elements.filter(e => st.lvl[e.S] >= k && st.lvl[e.E] >= k);
+    const pts = [];
+    up.forEach(e => { pts.push(node(e.S), node(e.E)); });
+    q.cols.forEach(ci => { const nm = colNames(c, ci), Tn = node(nm.T), Bn = node(nm.B); pts.push(Tn, { x: Tn.x, y: (Tn.y + Bn.y) / 2 }); });
+    const ax0 = Math.min(...pts.map(p => p.x)), ax1 = Math.max(...pts.map(p => p.x)), ay0 = Math.min(...pts.map(p => p.y)), ay1 = Math.max(...pts.map(p => p.y));
+    const W2 = 600, H2 = Math.max(220, Math.min(380, 120 + (ay1 - ay0) * 60)), m2x = 120, m2y = 55;
+    const s2 = Math.min(ax1 > ax0 ? (W2 - 2 * m2x) / (ax1 - ax0) : 1e9, (H2 - 2 * m2y) / Math.max(ay1 - ay0, 1e-9));
+    const cx2 = W2 / 2 - (ax0 + ax1) / 2 * s2, cy2 = H2 / 2 + (ay0 + ay1) / 2 * s2;
+    const P2 = (x, y) => [cx2 + x * s2, cy2 - y * s2];
+    let g2 = '';
+    const seen = new Set();
+    const dot = id => { if (seen.has(id)) return ''; seen.add(id); const N = node(id), [x, y] = P2(N.x, N.y); return `<circle cx="${r1(x)}" cy="${r1(y)}" r="3" class="fb-nd"/>` + sTxt(x - 8, y - 9, c.lab(id), 'fb-node', 'end'); };
+    up.forEach(e => { const [xa, ya] = P2(node(e.S).x, node(e.S).y), [xb, yb2] = P2(node(e.E).x, node(e.E).y); g2 += `<line class="fb-beam" x1="${r1(xa)}" y1="${r1(ya)}" x2="${r1(xb)}" y2="${r1(yb2)}"/>`; });
+    q.cols.forEach(ci => {
+      const nm = colNames(c, ci), Tn = node(nm.T), Bn = node(nm.B);
+      const [xt, ytp] = P2(Tn.x, Tn.y), [, ym] = P2(Tn.x, (Tn.y + Bn.y) / 2);
+      g2 += `<line class="fb-beam" x1="${r1(xt)}" y1="${r1(ytp)}" x2="${r1(xt)}" y2="${r1(ym)}"/><line class="fb-cut" x1="${r1(xt - 16)}" y1="${r1(ym)}" x2="${r1(xt + 16)}" y2="${r1(ym)}"/>`;
+      g2 += sArrow(xt + 60, ym, xt + 3, ym, 'fb-in') + sTxt(xt + 32, ym - 9, svgSub('V', nm.t + nm.b), 'fb-ti');
+    });
+    // cargas horizontales en nudos por encima del corte (las de las barras se ven en la ecuación)
+    const Lw = 54;
+    c.model.nodalLoads.forEach(l => {
+      if (!l.Fx || st.lvl[l.node] == null || st.lvl[l.node] < k) return;
+      const N = node(l.node), [x, y] = P2(N.x, N.y), fx = fF(l.Fx);
+      g2 += (fx > 0 ? sArrow(x - Lw - 6, y, x - 6, y, 'fb-ld') : sArrow(x + Lw + 6, y, x + 6, y, 'fb-ld')) +
+        sTxt(fx > 0 ? x - Lw / 2 - 6 : x + Lw / 2 + 6, y + 17, `${n3(Math.abs(fx))} ${fu()}`, 'fb-tl');
+    });
+    c.chains.forEach(ch => {
+      if (st.lvl[ch.attach] == null || st.lvl[ch.attach] < k || Math.abs(ch.Fx) < 1e-12) return;
+      const N = node(ch.attach), [x, y] = P2(N.x, N.y);
+      g2 += (ch.Fx > 0 ? sArrow(x - Lw - 6, y + 22, x - 6, y + 22, 'fb-ld') : sArrow(x + Lw + 6, y + 22, x + 6, y + 22, 'fb-ld')) + sTxt(x, y + 40, `${n3(Math.abs(ch.Fx))} ${fu()} (voladizo)`, 'fb-tl');
+    });
+    up.forEach(e => { g2 += dot(e.S) + dot(e.E); });
+    q.cols.forEach(ci => { g2 += dot(colNames(c, ci).T); });
+    const fig2 = `<figure class="fbd"><svg viewBox="0 0 ${W2} ${H2}" role="img">${g2}</svg><figcaption>Corte por las columnas del piso ${k}: parte de arriba con las cargas horizontales. Cada columna cortada ejerce sobre ella su cortante V, hacia la izquierda (opuesto a la fuerza que recibe la columna). Las cargas verticales y los momentos no intervienen en ΣF<sub>x</sub>.</figcaption></figure>`;
+    return fig1 + fig2;
+  }
+
+  function storyEqHtml(c, q, i) {
+    const k = q.t + 1, nm = c.names[i];
+    let h = `<div class="seg-block"><h4>Ecuación de cortante del piso ${k} <small>(${nm}: ${c.swayInfo[q.t].desc})</small></h4>`;
+    h += `<p>Se cortan las columnas del piso ${k} y se aísla la parte de arriba. Cada columna, con +↺ ΣM respecto a su base, da su cortante <b>V = (M<sub>sup</sub> + M<sub>inf</sub>)/h</b>. En la parte de arriba, <b>ΣF<sub>x</sub> = 0</b>: la suma de los cortantes de las columnas es igual a la carga horizontal que hay por encima del corte.</p>`;
+    h += storyFigs(c, q);
+    const anyMl = q.cols.some(ci => Math.abs(ci.Ml) > 1e-12);
+    q.cols.forEach(ci => {
+      const e = ci.e, cn = colNames(c, ci), Vn = `V<sub>${cn.t}${cn.b}</sub>`;
+      const Mt = endName(c, e, ci.top), Mb = endName(c, e, ci.bot);
+      const ml = Math.abs(ci.Ml) > 1e-12;
+      h += F.eqLine(`${Vn} =`, `(${Mt} + ${Mb}${ml ? ' + M<sub>cargas</sub>' : ''})/h = [(${pdLin(c, e.Mf[ci.top].c, e.Mf[ci.top].k)}) + (${pdLin(c, e.Mf[ci.bot].c, e.Mf[ci.bot].k)})${ml ? ` ${ci.Ml < 0 ? F.MINUS : '+'} ${n3(Math.abs(ci.Ml))}` : ''}]/${n3(ci.h)}`, '');
+      h += F.eqLine('=', pdLin(c, ci.c, ci.k), fu());
+    });
+    if (anyMl) h += `<p class="rnote">M<sub>cargas</sub>: momento de las cargas aplicadas sobre la columna respecto a su base (+↺).</p>`;
+    const Vs = q.cols.map(ci => { const cn = colNames(c, ci); return `V<sub>${cn.t}${cn.b}</sub>`; }).join(' + ');
+    const Htxt = q.Hterms.length ? F.join(q.Hterms) + (q.Hterms.length > 1 ? ` = ${n3(q.H)}` : '') : '0';
+    h += F.eqLine('+→ ΣF<sub>x</sub> = 0:', `${Vs} = ${Htxt}`, '');
+    if (!q.Hterms.length) h += '<p class="rnote">No hay cargas horizontales por encima del corte.</p>';
+    h += F.eqLine('', `${q.cols.map(ci => `(${pdLin(c, ci.c, ci.k)})`).join(' + ')} = ${n3(q.H)}`, '');
+    h += F.eqLine('', `${pdLin(c, c.K[i], 0)} = <b>${n3(-c.RO[i])}</b>`, '') + '</div>';
+    return h;
+  }
+
   /** Equilibrio de nudos y de ladeo, y el sistema de ecuaciones que resulta. */
   function pdEquilHtml(c) {
     let h = '<p>En cada nudo que puede girar, la suma de los momentos de extremo de las barras que llegan es igual al momento externo aplicado en el nudo (positivo antihorario):</p>';
@@ -915,6 +1102,8 @@
         h += F.eqLine('ΣM = 0:', `${q.ends.map(({ e, k }) => endName(c, e, k)).join(' + ')} = ${extTxt}`, '');
         h += F.eqLine('', `${q.ends.map(({ e, k }) => `(${pdLin(c, e.Mf[k].c, e.Mf[k].k)})`).join(' + ')} = ${extTxt}`, '');
         h += F.eqLine('', `${pdLin(c, c.K[i], 0)} = <b>${n3(rhs(i))}</b>`, '') + '</div>';
+      } else if (q.story) {
+        h += storyEqHtml(c, q, i);
       } else {
         const t = q.t, nm = c.names[i];
         h += `<div class="seg-block"><h4>Ecuación de ${nm} <small>(${c.swayInfo[t].desc})</small></h4><p class="rnote">Trabajo virtual con ${nm} = 1 y giros nulos: Σ (M<sub>ij</sub> + M<sub>ji</sub>)·ψ<sub>ij</sub> + Σ P·δ = 0. Equivale al equilibrio de fuerzas cortantes del piso.</p>`;
@@ -925,7 +1114,7 @@
       }
     });
     // sistema
-    const sgn = i => (c.eqs[i].kind === 'θ' ? 1 : -1); // las de ladeo se escribieron con el signo cambiado
+    const sgn = i => (c.eqs[i].kind === 'θ' || c.eqs[i].story ? 1 : -1); // las de trabajo virtual se escribieron con el signo cambiado
     h += '<h3>Sistema de ecuaciones</h3><div class="eqsys">' + c.K.map((row, i) => `<div>${pdLin(c, row.map(v => sgn(i) * v), 0)} = ${n3(sgn(i) * rhs(i))}</div>`).join('') + '</div>';
     return h;
   }
@@ -976,6 +1165,12 @@
         ? `${c.names[j]} = ${F.sig(v, 6)} rad ${Math.abs(v) < 1e-15 ? '' : v > 0 ? '↺' : '↻'}`
         : `${c.names[j]} = ${F.sig(v, 6)} ${lu()}${U.u('disp') !== lu() ? ` = ${F.num(U.fromSI('disp', U.toSI('length', v)), 4)} ${U.u('disp')}` : ''}`)).join('<br>') + '</div>';
     } else h += resultsHtml(c);
+    if (c.stories && c.nT > 1) {
+      const X = pdX(c), unitTxt = pdNum(c) ? lu() : `${fu()}·${lu()}³/<i>EI</i>`;
+      let acc = 0;
+      const lines = c.swayInfo.map((s, t) => { acc += X[c.nR + t]; return t === 0 ? null : `Piso ${t + 1}: ${c.names.slice(c.nR, c.nR + t + 1).join(' + ')} = ${pdF(c)(acc)} ${unitTxt}`; }).filter(Boolean);
+      h += `<p class="rnote">Los Δ son relativos entre pisos. Desplazamiento de cada piso respecto a la base: ${lines.join(' · ')}.</p>`;
+    }
     return h;
   }
   /* ---- aritmética decimal exacta con los números tal como se muestran ----
@@ -1080,7 +1275,7 @@
 
   /* ======================= pendiente-deflexión ======================= */
   function pdBuild(model, res, cls) {
-    const c = core(model, res);
+    const c = core(model, res, { story: true });
     const steps = [{ title: 'Clasificación', html: ARM.reportUtil.classHtml(cls) }];
     if (c.fail) return { steps, msg: c.fail };
     let h = `<p>Se desprecian las deformaciones axiales (barras axialmente rígidas). Las incógnitas son ${c.nT ? 'los giros de los nudos y los desplazamientos (ladeos) independientes' : 'los giros de los nudos'}: <b>${c.n}</b> en total.</p>` + dofHtml(c) + mergeHtml(c) + chainsHtml(c) + eiHtml(c, pdNum(c));

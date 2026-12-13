@@ -74,9 +74,10 @@
     renderIn(first);
   }
   /** Opciones de los diagramas N, V, M del desarrollo, junto al título del paso (no salen al imprimir ni en el PDF). */
-  function dgCtl() {
+  function dgCtl(hasM) {
     const o = ARM.render.stepOpts, opt = (v, t) => `<option value="${v}"${o.labels === v ? ' selected' : ''}>${t}</option>`;
     return `<span class="dg-ctl"><label class="check sm"><input type="checkbox" data-dgopt="reac"${o.reactions ? ' checked' : ''}> Reacciones</label>` +
+      (hasM ? `<label class="check sm"><input type="checkbox" data-dgopt="tens"${o.tension ? ' checked' : ''}> M del lado de tracción</label>` : '') +
       `<select class="tsel sm" data-dgopt="lab" title="Qué se escribe sobre los diagramas">${opt('values', 'Valores')}${opt('signs', 'Signos (+ / −)')}${opt('none', 'Solo la gráfica')}</select></span>`;
   }
   function renderIn(first) {
@@ -118,7 +119,7 @@
           <header class="rep-head"><h1>${esc(name)}</h1><p>${esc(sub)}</p></header>
           ${figHtml}
           ${rep.msg ? `<div class="rwarn">${rep.msg}</div>` : ''}
-          ${rep.steps.map((s, i) => `<section class="rstep"><h2><span class="n">${i + 1}</span><span>${s.title}</span>${s.html.indexOf('data-dg="1"') >= 0 ? dgCtl() : ''}</h2>${s.html}</section>`).join('')}
+          ${rep.steps.map((s, i) => `<section class="rstep"><h2><span class="n">${i + 1}</span><span>${s.title}</span>${/data-dg="[NVM]"/.test(s.html) ? dgCtl(s.html.indexOf('data-dg="M"') >= 0) : ''}</h2>${ARM.render.stepOpts.tension ? s.html.replace(/(<figcaption>[^<]*?)lado de compresión/g, '$1lado de tracción') : s.html}</section>`).join('')}
           <footer class="rep-foot">FEYStruc · ${date}</footer>
         </article>
       </div>`;
@@ -128,7 +129,8 @@
     host.querySelector('.rep-doc').addEventListener('change', e => {
       const c = e.target.closest('[data-dgopt]');
       if (!c) return;
-      if (c.dataset.dgopt === 'reac') ARM.render.stepOpts.reactions = c.checked; else ARM.render.stepOpts.labels = c.value;
+      const o = ARM.render.stepOpts;
+      if (c.dataset.dgopt === 'reac') o.reactions = c.checked; else if (c.dataset.dgopt === 'tens') o.tension = c.checked; else o.labels = c.value;
       render(false);
     });
     const pb = host.querySelector('#repPrint');

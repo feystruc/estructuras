@@ -760,7 +760,7 @@
 
   /** Imagen SVG independiente de la estructura (para informes). */
   /** Opciones de los diagramas del desarrollo paso a paso (y su PDF): reacciones y valores. */
-  const stepOpts = { reactions: true, labels: 'values' };
+  const stepOpts = { reactions: true, labels: 'values', tension: false };
   function snapshot(model, res, opts = {}) {
     const W = opts.w || 680, H = opts.h || 300;
     const save = Object.assign({}, V);
@@ -774,7 +774,7 @@
     V.ox = W / 2 - (x0 + x1) / 2 * V.s;
     V.oy = H / 2 + (y0 + y1) / 2 * V.s;
     const dg = opts.diagram || 'none', isNVM = dg === 'N' || dg === 'V' || dg === 'M';
-    const st = { sel: null, hover: null, tool: 'select', diagram: dg, showReactions: opts.reactions != null ? !!opts.reactions : (isNVM && stepOpts.reactions), labels: opts.labels || (opts.values === false ? 'signs' : opts.values === true ? 'values' : stepOpts.labels), diagScale: 0.9, defScale: 1, tensionSide: false };
+    const st = { sel: null, hover: null, tool: 'select', diagram: dg, showReactions: opts.reactions != null ? !!opts.reactions : (isNVM && stepOpts.reactions), labels: opts.labels || (opts.values === false ? 'signs' : opts.values === true ? 'values' : stepOpts.labels), diagScale: 0.9, defScale: 1, tensionSide: opts.tension != null ? !!opts.tension : stepOpts.tension };
     const showRes = res && res.ok && st.diagram !== 'none';
     st.faded = showRes;
     const vshow = model.view.showLengths;
@@ -798,7 +798,7 @@
     restore.forEach(([b, d]) => { if (d === undefined) delete b.dim; else b.dim = d; });
     DIM_PUSH = 0;
     Object.assign(V, save);
-    return `<svg class="fig"${isNVM && showRes ? ' data-dg="1"' : ''} viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">${parts.join('')}</svg>`;
+    return `<svg class="fig"${isNVM && showRes ? ` data-dg="${dg}"` : ''} viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">${parts.join('')}</svg>`;
   }
   /** Cadena de cotas entre los extremos a y b (coordenadas del modelo) con cortes en las abscisas ch.at (medidas desde a).
       Se dibuja del mismo lado que la cota total de la barra, a 40 px; la cota total pasa a 72 px. */

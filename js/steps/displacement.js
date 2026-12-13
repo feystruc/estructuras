@@ -559,7 +559,7 @@
     const diff = c.elements.filter(e => Math.abs(e.r - 1) > 1e-9);
     const head = c.symEI ? '<i>EI</i> queda indicado' : `<i>EI</i> = ${F.sig(c.EI0, 6)} ${fu()}·${lu()}²`;
     const unk = numeric ? `Las incógnitas son los giros θ (rad)${c.nT ? ` y los desplazamientos Δ (${lu()})` : ''}.` : 'Las incógnitas se escriben como <i>EI</i>θ y <i>EI</i>Δ.';
-    return `<p class="rnote">${head}${diff.length ? '; ' + diff.map(e => `barra ${e.name}: ${eiTxt(e)}${numeric ? ` = ${F.sig(e.r * c.EI0, 6)} ${fu()}·${lu()}²` : ''}`).join(', ') : ''}. ${unk}${c.symEI ? ' Se desprecia la deformación axial.' : ''}</p>`;
+    return `<p class="rnote">${head}${diff.length ? '; ' + (() => { const g = new Map(); diff.forEach(e => { const t = `${eiTxt(e)}${numeric ? ` = ${F.sig(e.r * c.EI0, 6)} ${fu()}·${lu()}²` : ''}`; if (!g.has(t)) g.set(t, []); g.get(t).push(e.name); }); return [...g].map(([t, ns]) => `${ns.length > 1 ? 'barras' : 'barra'} ${ns.join(', ')}: ${t}`).join('; '); })() : ''}. ${unk}${c.symEI ? ' Se desprecia la deformación axial.' : ''}</p>`;
   }
 
   /** Tabla de momentos de empotramiento perfecto, carga por carga. */
@@ -724,14 +724,16 @@
     let h = '<p>Con los momentos de extremo ya conocidos, se aísla cada barra.</p>';
     // --- columnas ---
     if (cols.length) {
+      const sub = c.isPD ? colSubHtml(c, cols, loaded) : { html: '', done: new Set() };
+      const rest = cols.filter(k => !sub.done.has(k));
       h += '<h3>Columnas</h3><p>Con +↺ ΣM respecto a la base de la columna: <b>V = (M<sub>arriba</sub> + M<sub>abajo</sub>)/h</b>. V actúa hacia la derecha en el extremo de arriba y hacia la izquierda en el de abajo (si sale negativo, al revés).</p>';
-      h += `<div class="tblwrap"><table class="rtbl"><thead><tr><th>Columna</th><th>Cálculo</th><th>V (${fu()})</th></tr></thead><tbody>` + cols.map(k => {
+      h += sub.html;
+      if (rest.length) h += `<div class="tblwrap"><table class="rtbl"><thead><tr><th>Columna</th><th>Cálculo</th><th>V (${fu()})</th></tr></thead><tbody>` + rest.map(k => {
         const e = k.e, nm = `${L(k.T)}${L(k.B)}`;
         const calc = `(${n3(e.Mend[k.top])} ${sum(e) - e.Mend[k.top] < 0 ? F.MINUS : '+'} ${n3(Math.abs(e.Mend[k.bot]))})/${n3(e.L)}`;
         if (!loaded(e)) return `<tr><td>${nm} (h = ${n3(e.L)})</td><td class="lt">${calc}</td><td><b>${n3(k.Ft)}</b></td></tr>`;
         return `<tr><td>${nm} (h = ${n3(e.L)})</td><td class="lt">arriba: V₀ + ${calc} = ${n3(k.V0t)} ${sum(e) < 0 ? F.MINUS : '+'} ${n3(Math.abs(sum(e) / e.L))}; abajo: ${n3(-k.Fb)}</td><td><b>${n3(k.Ft)}</b> / <b>${n3(-k.Fb)}</b></td></tr>`;
       }).join('') + '</tbody></table></div>';
-      if (c.isPD) h += colSubHtml(c, cols, loaded);
       if (cols.some(k => loaded(k.e))) h += '<p class="rnote">En una columna con carga, V₀ es la reacción de la columna simplemente apoyada con esa carga y el cortante cambia de arriba a abajo.</p>';
       if (c.stories) h += '<p class="rvals">Comprobación: ' + c.eqs.filter(q => q.story).map(q => `piso ${q.t + 1}: ${q.cols.map(ci => n3(-ci.e.s * ci.e.V[ci.top])).join(' + ')} = ${n3(q.cols.reduce((s, ci) => s + (-ci.e.s * ci.e.V[ci.top]), 0))} (carga ${n3(q.H)}) ${Math.abs(q.cols.reduce((s, ci) => s + (-ci.e.s * ci.e.V[ci.top]), 0) - q.H) < 1e-6 * (1 + Math.abs(q.H)) ? '✓' : ''}`).join(' · ') + '</p>';
     }
@@ -829,7 +831,7 @@
   /** Cortante de cada columna reemplazando directamente los giros y desplazamientos (pendiente-deflexión). */
   function colSubHtml(c, cols, loaded) {
     const S = pdS(c), x = pdX(c), nf = pdF(c), L = c.lab;
-    const rows = [];
+    const rows = [], done = new Set();
     cols.forEach(k => {
       const e = k.e;
       if (loaded(e)) return;
@@ -846,11 +848,12 @@
       if (Math.abs(k0) > 1e-10) { terms.push({ sign: Math.sign(k0), txt: n3(Math.abs(k0)) }); prods.push({ sign: Math.sign(k0), txt: n3(Math.abs(k0)) }); }
       if (!terms.length) return;
       const nm = `V<sub>${L(k.T)}${L(k.B)}</sub>`;
+      done.add(k);
       rows.push(F.eqLine(`${nm} =`, `(${endName(c, e, k.top)} + ${endName(c, e, k.bot)})/h = ${pdLin(c, co, k0)}`, ''));
       rows.push(F.eqLine('=', `${F.join(terms)}${prods.length > 1 ? ` = ${F.join(prods)}` : ''} = <b>${n3(val)}</b>`, fu()));
     });
-    if (!rows.length) return '';
-    return '<p class="rsub">También: reemplazando los giros y desplazamientos</p><p>Se suman las dos ecuaciones de pendiente-deflexión de la columna y se dividen entre h; para una columna empotrada en sus dos extremos queda <b>V = 6EI(θ<sub>i</sub> + θ<sub>j</sub>)/h² + 12EIΔ/h³</b>. Luego se reemplazan los valores de la solución del sistema.</p>' + rows.join('');
+    if (!rows.length) return { html: '', done };
+    return { html: '<p>Se suman las dos ecuaciones de pendiente-deflexión de la columna, se dividen entre h y se reemplazan los valores de la solución del sistema (para una columna empotrada en sus dos extremos: <b>V = 6EI(θ<sub>i</sub> + θ<sub>j</sub>)/h² + 12EIΔ/h³</b>).</p>' + rows.join(''), done };
   }
   function shearSteps(c) {
     const steps = [];
@@ -1094,10 +1097,15 @@
   const kTxt = (c, e) => (pdNum(c) ? F.sig(kCoef(e) * c.EI0, 6) : `${U.trim(kCoef(e), 4)}<i>EI</i>`);
   /** Paso de K = 2EI/L. */
   function pdKHtml(c) {
-    let h = '<p>Para cada barra se calcula la constante <b>K = 2EI/L</b>:</p>';
+    let h = '<p>Para cada barra se calcula la constante <b>K = 2EI/L</b>; las barras con el mismo EI y la misma L tienen la misma K:</p>';
+    const groups = new Map();
     c.elements.forEach(e => {
-      const ei = pdNum(c) ? F.sig(e.r * c.EI0, 6) : eiTxt(e);
-      h += F.eqLine(`${kName(c, e)} =`, `2EI/L = 2(${ei})/${n3(e.L)} = <b>${kTxt(c, e)}</b>`, pdNum(c) ? `${fu()}·${lu()}` : '');
+      const ei = pdNum(c) ? F.sig(e.r * c.EI0, 6) : eiTxt(e), key = ei + '|' + n3(e.L);
+      if (!groups.has(key)) groups.set(key, { ei, e, list: [] });
+      groups.get(key).list.push(e);
+    });
+    groups.forEach(g => {
+      h += F.eqLine(`${g.list.map(e => kName(c, e)).join(' = ')} =`, `2EI/L = 2(${g.ei})/${n3(g.e.L)} = <b>${kTxt(c, g.e)}</b>`, pdNum(c) ? `${fu()}·${lu()}` : '');
     });
     return h + eiHtml(c, pdNum(c));
   }

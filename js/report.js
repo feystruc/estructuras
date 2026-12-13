@@ -90,7 +90,7 @@
       catch (err) { console.error(err); app.toast('No se pudo generar el desarrollo: ' + err.message); return; }
       name = meta.name;
       sub = `${cls.typeLabel} · ${cls.statusLabel.toLowerCase()} · unidades ${ARM.units.sys.name}`;
-      const fig = ARM.render.snapshot(model, res, { w: 720, h: 320, reactions: rep.figure && rep.figure.reactions, diagram: rep.figure && rep.figure.diagram });
+      const fig = ARM.render.snapshot(model, res, { w: 720, h: 320, reactions: rep.figure && (/^[NVM]$/.test(rep.figure.diagram || '') ? (rep.figure.reactions ? undefined : false) : rep.figure.reactions), diagram: rep.figure && rep.figure.diagram });
       figHtml = `<figure class="rfig main">${fig}<figcaption>Estructura analizada${rep.figure && rep.figure.diagram === 'N' ? ' (fuerzas axiales: T tracción, C compresión)' : ''}${rep.figure && rep.figure.reactions ? ' con sus reacciones' : ''}.</figcaption></figure>`;
       applyOption = meta.impl().applyOption;
     }
@@ -101,6 +101,8 @@
       <div class="rep-bar">
         <div class="rep-title"><b>${esc(name)}</b><span>${esc(sub)}</span></div>
         <span class="sp"></span>
+        <label class="check sm rep-opt" title="Reacciones en los diagramas N, V y M del desarrollo"><input type="checkbox" id="repReac"${ARM.render.stepOpts.reactions ? ' checked' : ''}> Reacciones</label>
+        <label class="check sm rep-opt" title="Sin valores, cada parte del diagrama se marca con su signo (+ o −)"><input type="checkbox" id="repVals"${ARM.render.stepOpts.values ? ' checked' : ''}> Valores</label>
         ${cur.opts && cur.opts.pdf ? `<button class="btn" id="repPdf" title="Descargar el informe como archivo PDF"${window.ARM_HOSTED ? ' disabled' : ''}>Descargar PDF</button>` : ''}
         ${window.ARM_HOSTED
           ? `<span class="rep-note">Para imprimir o guardar en PDF usa ${window.ARM_FULL_URL ? `la <a href="${esc(window.ARM_FULL_URL)}" target="_blank" rel="noopener">versión completa</a>` : 'la versión completa de FEYStruc'}.</span>`
@@ -119,6 +121,8 @@
     host.hidden = false;
     document.body.classList.add('report-open');
     host.querySelector('#repClose').addEventListener('click', close);
+    host.querySelector('#repReac').addEventListener('change', e => { ARM.render.stepOpts.reactions = e.target.checked; render(false); });
+    host.querySelector('#repVals').addEventListener('change', e => { ARM.render.stepOpts.values = e.target.checked; render(false); });
     const pb = host.querySelector('#repPrint');
     if (pb) pb.addEventListener('click', () => window.print());
     const pd = host.querySelector('#repPdf');

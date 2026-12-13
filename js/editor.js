@@ -6,7 +6,7 @@
   const E = {
     tool: 'select', supportType: 'pin', mloadKind: 'point',
     pending: null, cursor: null, hover: null, sel: null, drag: null, probe: null,
-    diagram: 'none', showReactions: true, tensionSide: false, diagScale: 1, defScale: 1,
+    diagram: 'none', showReactions: true, showValues: true, tensionSide: false, diagScale: 1, defScale: 1,
     spaceDown: false, resultMember: null,
   };
 

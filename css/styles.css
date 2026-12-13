@@ -356,7 +356,8 @@ input[type="checkbox"], .field input[type="checkbox"] { accent-color: var(--acce
 .dsign-c.dsign-N { stroke: var(--c-n); } .dsign-c.dsign-V { stroke: var(--c-v); } .dsign-c.dsign-M { stroke: var(--c-m); }
 .dsign { font-size: 13px; font-weight: 700; font-family: var(--mono); }
 .dsign.dsign-N { fill: var(--c-n); } .dsign.dsign-V { fill: var(--c-v); } .dsign.dsign-M { fill: var(--c-m); }
-.rep-bar .rep-opt { margin-right: 6px; }
+.dg-ctl { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 400; }
+.rep-pdf .dg-ctl { display: none; }
 .tN { stroke-linecap: round; }
 .tN.ten { stroke: var(--c-n); }
 .tN.comp { stroke: var(--load); }
@@ -770,6 +771,7 @@ polyline.sp-line { fill: none; stroke-width: 2; }
   .rep-doc { max-width: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; }
   .seg-block, .rfig, .rchart, .eq, .matwrap { break-inside: avoid; }
   .rstep h2 { break-after: avoid; }
+  .dg-ctl { display: none !important; }
   .matwrap { overflow: visible; flex-wrap: wrap; }
   .tblwrap { overflow: visible; }
   @page { margin: 14mm; }

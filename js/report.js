@@ -73,6 +73,12 @@
     }
     renderIn(first);
   }
+  /** Opciones de los diagramas N, V, M del desarrollo, junto al título del paso (no salen al imprimir ni en el PDF). */
+  function dgCtl() {
+    const o = ARM.render.stepOpts, opt = (v, t) => `<option value="${v}"${o.labels === v ? ' selected' : ''}>${t}</option>`;
+    return `<span class="dg-ctl"><label class="check sm"><input type="checkbox" data-dgopt="reac"${o.reactions ? ' checked' : ''}> Reacciones</label>` +
+      `<select class="tsel sm" data-dgopt="lab" title="Qué se escribe sobre los diagramas">${opt('values', 'Valores')}${opt('signs', 'Signos (+ / −)')}${opt('none', 'Solo la gráfica')}</select></span>`;
+  }
   function renderIn(first) {
     const app = ARM.app;
     let rep, name, sub, figHtml, applyOption;
@@ -101,8 +107,6 @@
       <div class="rep-bar">
         <div class="rep-title"><b>${esc(name)}</b><span>${esc(sub)}</span></div>
         <span class="sp"></span>
-        <label class="check sm rep-opt" title="Reacciones en los diagramas N, V y M del desarrollo"><input type="checkbox" id="repReac"${ARM.render.stepOpts.reactions ? ' checked' : ''}> Reacciones</label>
-        <label class="check sm rep-opt" title="Sin valores, cada parte del diagrama se marca con su signo (+ o −)"><input type="checkbox" id="repVals"${ARM.render.stepOpts.values ? ' checked' : ''}> Valores</label>
         ${cur.opts && cur.opts.pdf ? `<button class="btn" id="repPdf" title="Descargar el informe como archivo PDF"${window.ARM_HOSTED ? ' disabled' : ''}>Descargar PDF</button>` : ''}
         ${window.ARM_HOSTED
           ? `<span class="rep-note">Para imprimir o guardar en PDF usa ${window.ARM_FULL_URL ? `la <a href="${esc(window.ARM_FULL_URL)}" target="_blank" rel="noopener">versión completa</a>` : 'la versión completa de FEYStruc'}.</span>`
@@ -114,15 +118,19 @@
           <header class="rep-head"><h1>${esc(name)}</h1><p>${esc(sub)}</p></header>
           ${figHtml}
           ${rep.msg ? `<div class="rwarn">${rep.msg}</div>` : ''}
-          ${rep.steps.map((s, i) => `<section class="rstep"><h2><span class="n">${i + 1}</span><span>${s.title}</span></h2>${s.html}</section>`).join('')}
+          ${rep.steps.map((s, i) => `<section class="rstep"><h2><span class="n">${i + 1}</span><span>${s.title}</span>${s.html.indexOf('data-dg="1"') >= 0 ? dgCtl() : ''}</h2>${s.html}</section>`).join('')}
           <footer class="rep-foot">FEYStruc · ${date}</footer>
         </article>
       </div>`;
     host.hidden = false;
     document.body.classList.add('report-open');
     host.querySelector('#repClose').addEventListener('click', close);
-    host.querySelector('#repReac').addEventListener('change', e => { ARM.render.stepOpts.reactions = e.target.checked; render(false); });
-    host.querySelector('#repVals').addEventListener('change', e => { ARM.render.stepOpts.values = e.target.checked; render(false); });
+    host.querySelector('.rep-doc').addEventListener('change', e => {
+      const c = e.target.closest('[data-dgopt]');
+      if (!c) return;
+      if (c.dataset.dgopt === 'reac') ARM.render.stepOpts.reactions = c.checked; else ARM.render.stepOpts.labels = c.value;
+      render(false);
+    });
     const pb = host.querySelector('#repPrint');
     if (pb) pb.addEventListener('click', () => window.print());
     const pd = host.querySelector('#repPdf');

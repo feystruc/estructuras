@@ -228,7 +228,7 @@
     });
     $('diagSeg').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b) setDiagram(b.dataset.d); });
     $('chkReact').addEventListener('change', e => { E.showReactions = e.target.checked; redraw(); });
-    $('chkVals').addEventListener('change', e => { E.showValues = e.target.checked; redraw(); });
+    $('selLabels').addEventListener('change', e => { E.labels = e.target.value; redraw(); });
     $('chkTension').addEventListener('change', e => { E.tensionSide = e.target.checked; redraw(); });
     $('rngScale').addEventListener('input', e => { const s = Math.pow(2, +e.target.value); if (E.diagram === 'def') E.defScale = s; else E.diagScale = s; redraw(); });
     $('zIn').addEventListener('click', () => Ed.zoomAt(R.V.w / 2, R.V.h / 2, 1.25));

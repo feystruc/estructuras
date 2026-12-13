@@ -386,7 +386,8 @@
         const [x1, y1] = ptAt(g, lo), [x2, y2] = ptAt(g, hi);
         s += `<line class="tN ${t}" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke-width="${f(2.2 + 5 * Math.abs(Nv) / maxAbs)}"/>`;
         if (partial) { const [px, py] = rev ? [x1, y1] : [x2, y2]; pens += `<circle class="dg-pen pen-t-${t}" cx="${f(px)}" cy="${f(py)}" r="4"/>`; continue; }
-        const txt = t === 'zero' ? '0' : (st.showValues === false ? '' : U.show('force', Math.abs(Nv), 2, false) + ' ') + (t === 'ten' ? 'T' : 'C');
+        if (labMode(st) === 'none') continue;
+        const txt = t === 'zero' ? '0' : (labMode(st) === 'signs' ? '' : U.show('force', Math.abs(Nv), 2, false) + ' ') + (t === 'ten' ? 'T' : 'C');
         labels += label((x1 + x2) / 2, (y1 + y2) / 2, txt, 'dtxt tlab ' + t);
         continue;
       }
@@ -419,9 +420,9 @@
       drawn.forEach(p => { d += `L${f(p.x)},${f(p.y)}`; });
       d += `L${f(drawn[drawn.length - 1].bx)},${f(drawn[drawn.length - 1].by)}Z`;
       s += `<path class="dg dg-${key}" d="${d}"/>`;
-      if (st.showValues === false) {
-        // sin valores: un signo + / − en cada tramo del diagrama de signo constante
-        if (!partial) labels += signMarks(pts, nx, ny, sign, maxAbs, key);
+      if (labMode(st) !== 'values') {
+        // sin valores: un signo + / − en cada tramo del diagrama de signo constante (o nada: solo la gráfica)
+        if (!partial && labMode(st) === 'signs') labels += signMarks(pts, nx, ny, sign, maxAbs, key);
         continue;
       }
       // valores: extremos de la barra y máximos interiores
@@ -445,6 +446,8 @@
     return s + pens + labels;
   }
 
+  /** Qué se escribe sobre los diagramas: 'values' (números), 'signs' (+ / −) o 'none' (solo la gráfica). */
+  const labMode = st => st.labels || (st.showValues === false ? 'signs' : 'values');
   /** Signos + / − de un diagrama: uno por tramo de signo constante, en el punto de mayor valor absoluto del tramo,
       dentro del área del diagrama si cabe (si no, por fuera, junto a la curva). */
   function signMarks(pts, nx, ny, sign, maxAbs, key) {
@@ -757,7 +760,7 @@
 
   /** Imagen SVG independiente de la estructura (para informes). */
   /** Opciones de los diagramas del desarrollo paso a paso (y su PDF): reacciones y valores. */
-  const stepOpts = { reactions: true, values: true };
+  const stepOpts = { reactions: true, labels: 'values' };
   function snapshot(model, res, opts = {}) {
     const W = opts.w || 680, H = opts.h || 300;
     const save = Object.assign({}, V);
@@ -771,7 +774,7 @@
     V.ox = W / 2 - (x0 + x1) / 2 * V.s;
     V.oy = H / 2 + (y0 + y1) / 2 * V.s;
     const dg = opts.diagram || 'none', isNVM = dg === 'N' || dg === 'V' || dg === 'M';
-    const st = { sel: null, hover: null, tool: 'select', diagram: dg, showReactions: opts.reactions != null ? !!opts.reactions : (isNVM && stepOpts.reactions), showValues: opts.values != null ? !!opts.values : stepOpts.values, diagScale: 0.9, defScale: 1, tensionSide: false };
+    const st = { sel: null, hover: null, tool: 'select', diagram: dg, showReactions: opts.reactions != null ? !!opts.reactions : (isNVM && stepOpts.reactions), labels: opts.labels || (opts.values === false ? 'signs' : opts.values === true ? 'values' : stepOpts.labels), diagScale: 0.9, defScale: 1, tensionSide: false };
     const showRes = res && res.ok && st.diagram !== 'none';
     st.faded = showRes;
     const vshow = model.view.showLengths;
@@ -795,7 +798,7 @@
     restore.forEach(([b, d]) => { if (d === undefined) delete b.dim; else b.dim = d; });
     DIM_PUSH = 0;
     Object.assign(V, save);
-    return `<svg class="fig" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">${parts.join('')}</svg>`;
+    return `<svg class="fig"${isNVM && showRes ? ' data-dg="1"' : ''} viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">${parts.join('')}</svg>`;
   }
   /** Cadena de cotas entre los extremos a y b (coordenadas del modelo) con cortes en las abscisas ch.at (medidas desde a).
       Se dibuja del mismo lado que la cota total de la barra, a 40 px; la cota total pasa a 72 px. */

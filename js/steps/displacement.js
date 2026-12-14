@@ -744,7 +744,7 @@
         const e = b.e, Ln = L(b.Lid), Rn = L(b.Rid), corr = sum(e) / e.L;
         const v0l = b.up0[b.lk], v0r = b.up0[b.rk];
         h += `<div class="seg-block"><h4>Viga ${Ln}${Rn} <small>L = ${n3(e.L)} ${lu()}</small></h4>`;
-        h += Math.abs(v0l - v0r) < 1e-9 ? F.eqLine('V₀ =', n3(v0l), fu()) : F.eqLine('V₀ =', `${n3(v0l)} (${Ln}), ${n3(v0r)} (${Rn})`, fu());
+        h += v0Html(b, Ln, Rn) || (Math.abs(v0l - v0r) < 1e-9 ? F.eqLine('V₀ =', n3(v0l), fu()) : F.eqLine('V₀ =', `${n3(v0l)} (${Ln}), ${n3(v0r)} (${Rn})`, fu()));
         h += F.eqLine(`(${endName(c, e, 0)} + ${endName(c, e, 1)})/L =`, `(${n3(e.Mend[0])} ${e.Mend[1] < 0 ? F.MINUS : '+'} ${n3(Math.abs(e.Mend[1]))})/${n3(e.L)} = ${n3(corr)}`, '');
         h += F.eqLine(`V<sub>${Ln}</sub> =`, `${n3(v0l)} ${corr < 0 ? F.MINUS : '+'} ${n3(Math.abs(corr))} = <b>${n3(b.up[b.lk])}</b>`, fu() + ` ${b.up[b.lk] >= 0 ? '↑' : '↓'}`);
         h += F.eqLine(`V<sub>${Rn}</sub> =`, `${n3(v0r)} ${corr < 0 ? '+' : F.MINUS} ${n3(Math.abs(corr))} = <b>${n3(b.up[b.rk])}</b>`, fu() + ` ${b.up[b.rk] >= 0 ? '↑' : '↓'}`) + '</div>';
@@ -828,6 +828,57 @@
     return [{ title: 'Reacciones', html: `<p class="rnote">Salen del equilibrio de los nudos de apoyo con las fuerzas de extremo de las barras:</p><table class="rtbl"><thead><tr><th>Nudo</th><th>Rx (${fu()})</th><th>Ry (${fu()})</th><th>M (${mu()})</th></tr></thead><tbody>${rows}</tbody></table>` }];
   }
 
+  /** V₀ de una viga horizontal (reacciones de la viga simplemente apoyada con sus cargas), con su procedimiento.
+      Devuelve null si no se puede escribir (o no coincide con el cálculo), y entonces se muestra solo el valor. */
+  function v0Html(b, Ln, Rn) {
+    const e = b.e, L = e.L, Ls = e.Lsi, dir = e.c > 0 ? 1 : -1;
+    const v0l = b.up0[b.lk], v0r = b.up0[b.rk];
+    const its = e.items.filter(it => (it.t === 'P' && Math.abs(it.py) > 1e-12) || it.t === 'M' || (it.t === 'W' && (Math.abs(it.py1) > 1e-12 || Math.abs(it.py2) > 1e-12)));
+    if (!its.length) return F.eqLine('V₀ =', '0 <small>(sin cargas en el tramo)</small>', fu());
+    const X = a => (dir > 0 ? fL(a) : L - fL(a)); // distancia desde el extremo izquierdo
+    const ok = (l, r) => Math.abs(l - v0l) < 1e-6 * (1 + Math.abs(v0l)) && Math.abs(r - v0r) < 1e-6 * (1 + Math.abs(v0r));
+    // casos de una sola carga en toda la barra: fórmula directa
+    if (its.length === 1 && its[0].t === 'W' && Math.abs(its[0].a) < 1e-9 && Math.abs(its[0].b - Ls) < 1e-9 * Ls) {
+      const it = its[0], q1 = U.fromSI('dist', -it.py1 * dir), q2 = U.fromSI('dist', -it.py2 * dir);
+      const ql = dir > 0 ? q1 : q2, qr = dir > 0 ? q2 : q1;
+      if (Math.abs(ql - qr) < 1e-9) {
+        const v = ql * L / 2;
+        if (ok(v, v)) return F.eqLine('V₀ =', `wL/2 = ${n3(ql)}(${n3(L)})/2 = <b>${n3(v)}</b> <small>(en ${Ln} y en ${Rn})</small>`, fu());
+      } else if (Math.abs(ql) < 1e-9 || Math.abs(qr) < 1e-9) {
+        const w = Math.abs(ql) < 1e-9 ? qr : ql, hiL = Math.abs(qr) < 1e-9;
+        const vh = w * L / 3, vz = w * L / 6, l = hiL ? vh : vz, r = hiL ? vz : vh;
+        if (ok(l, r)) {
+          const H = hiL ? Ln : Rn, Z = hiL ? Rn : Ln;
+          return `<p class="rnote">Carga triangular: resultante W = wL/2 = ${n3(w)}(${n3(L)})/2 = ${n3(w * L / 2)} ${fu()}, a L/3 del lado alto (${H}).</p>` +
+            F.eqLine(`V₀<sub>${H}</sub> =`, `wL/3 = ${n3(w)}(${n3(L)})/3 = <b>${n3(vh)}</b> <small>(lado alto)</small>`, fu()) +
+            F.eqLine(`V₀<sub>${Z}</sub> =`, `wL/6 = ${n3(w)}(${n3(L)})/6 = <b>${n3(vz)}</b> <small>(lado de cero)</small>`, fu());
+        }
+      }
+    }
+    // caso general: resultantes de las cargas y equilibrio de la viga simple
+    const R = [];
+    let mc = 0;
+    for (const it of its) {
+      if (it.t === 'P') R.push({ W: fF(-it.py * dir), x: X(it.a), txt: 'carga puntual' });
+      else if (it.t === 'M') mc += fM(it.M);
+      else {
+        const q1 = U.fromSI('dist', -it.py1 * dir), q2 = U.fromSI('dist', -it.py2 * dir), len = fL(it.b - it.a);
+        const W = (q1 + q2) / 2 * len;
+        if (Math.abs(q1 + q2) < 1e-12) return null;
+        const xa = len * (q1 + 2 * q2) / (3 * (q1 + q2)); // centroide desde it.a
+        R.push({ W, x: dir > 0 ? fL(it.a) + xa : L - fL(it.a) - xa, txt: Math.abs(q1 - q2) < 1e-9 ? `${n3(Math.abs(q1))} ${U.u('dist')} × ${n3(len)} ${lu()}` : `(${n3(Math.abs(q1))} + ${n3(Math.abs(q2))})/2 × ${n3(len)} ${lu()}` });
+      }
+    }
+    const sumW = R.reduce((t, r) => t + r.W, 0), sumM = R.reduce((t, r) => t + r.W * r.x, 0);
+    const vr = (sumM - mc) / L, vl = sumW - vr;
+    if (!ok(vl, vr)) return null;
+    let h = '<p class="rnote">Resultante de cada carga y su distancia desde ' + Ln + ':</p>';
+    R.forEach((r, i) => { h += F.eqLine(`W<sub>${i + 1}</sub> =`, `${r.txt} = ${n3(r.W)} ${fu()}, a ${n3(r.x)} ${lu()} de ${Ln}`, ''); });
+    const mTerms = R.map(r => `${n3(r.W)}(${n3(r.x)})`).join(' + ') + (Math.abs(mc) > 1e-12 ? ` ${mc > 0 ? F.MINUS : '+'} ${n3(Math.abs(mc))}` : '');
+    h += F.eqLine(`ΣM<sub>${Ln}</sub> = 0:`, `V₀<sub>${Rn}</sub>(${n3(L)}) = ${mTerms} → V₀<sub>${Rn}</sub> = <b>${n3(vr)}</b>`, fu());
+    h += F.eqLine('ΣF<sub>y</sub> = 0:', `V₀<sub>${Ln}</sub> = ${R.map(r => n3(r.W)).join(' + ')} ${F.MINUS} ${n3(vr)} = <b>${n3(vl)}</b>`, fu());
+    return h;
+  }
   /** Cortante de cada columna reemplazando directamente los giros y desplazamientos (pendiente-deflexión). */
   function colSubHtml(c, cols, loaded) {
     const S = pdS(c), x = pdX(c), nf = pdF(c), L = c.lab;

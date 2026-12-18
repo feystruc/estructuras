@@ -176,10 +176,41 @@
   }
 
   /* ---------- eventos ---------- */
+  /* ---------- pantalla táctil: pellizcar con dos dedos amplía o reduce y mueve el dibujo ----------
+     Con un dedo, las herramientas que crean o borran algo actúan al levantar el dedo (si no se volvió un pellizco). */
+  const touches = new Map();
+  let pinch = null, tap = null;
+  function pinchState() {
+    const p = Array.from(touches.values());
+    return { cx: (p[0][0] + p[1][0]) / 2, cy: (p[0][1] + p[1][1]) / 2, d: Math.max(10, Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1])) };
+  }
+  function startPinch() {
+    const st = pinchState(), [wx, wy] = R.toW(st.cx, st.cy);
+    const d = E.drag;
+    if (d && d.type === 'dim') E.dragDim = null;
+    if (d && d.type === 'node' && d.moved) app.changed();
+    E.drag = null; tap = null;
+    pinch = { d0: st.d, s0: R.V.s, wx, wy };
+  }
+  function movePinch() {
+    const st = pinchState();
+    R.V.s = Math.min(5000, Math.max(2, pinch.s0 * st.d / pinch.d0));
+    R.V.ox = st.cx - pinch.wx * R.V.s; R.V.oy = st.cy + pinch.wy * R.V.s;
+    app.redraw();
+  }
+
   function onDown(e) {
     if (e.pointerType === 'mouse' && e.button > 2) return;
     svg.setPointerCapture(e.pointerId);
     const [sx, sy] = local(e);
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, [sx, sy]);
+      if (touches.size >= 2) { if (!pinch) startPinch(); return; }
+      if (E.tool !== 'select') { tap = { sx, sy, moved: false }; return; }
+    }
+    doDown(e, sx, sy);
+  }
+  function doDown(e, sx, sy) {
     if (e.button === 2 && E.pending) { E.pending = null; app.redraw(); return; }
     if (e.button === 1 || e.button === 2 || (e.button === 0 && E.spaceDown)) {
       E.drag = { type: 'pan', sx, sy, ox: R.V.ox, oy: R.V.oy, moved: false };
@@ -237,6 +268,15 @@
 
   function onMove(e) {
     const [sx, sy] = local(e);
+    if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, [sx, sy]);
+      if (pinch) { if (touches.size >= 2) movePinch(); return; }
+      if (tap) {
+        // un dedo que se arrastra con otra herramienta mueve el dibujo
+        if (Math.hypot(sx - tap.sx, sy - tap.sy) > 8) { E.drag = { type: 'pan', sx: tap.sx, sy: tap.sy, ox: R.V.ox, oy: R.V.oy, moved: true }; tap = null; }
+        else return;
+      }
+    }
     const [wx, wy] = R.toW(sx, sy);
     app.setCoords(wx, wy);
     const d = E.drag;
@@ -287,7 +327,23 @@
     app.redraw();
   }
 
-  function onUp() {
+  function onUp(e) {
+    if (e && e.pointerType === 'touch') {
+      touches.delete(e.pointerId);
+      if (pinch) {
+        // al soltar un dedo, el que queda sigue moviendo el dibujo; al soltar ambos, termina
+        if (touches.size === 1) { const [p] = touches.values(); E.drag = { type: 'pan', sx: p[0], sy: p[1], ox: R.V.ox, oy: R.V.oy, moved: true }; }
+        else E.drag = null;
+        if (touches.size < 2) pinch = null;
+        return;
+      }
+      if (tap) {
+        const t = tap; tap = null;
+        if (e.type === 'pointerup') doDown({ button: 0, pointerType: 'touch' }, t.sx, t.sy);
+        E.drag = null;
+        return;
+      }
+    }
     const d = E.drag;
     E.drag = null;
     if (!d) return;

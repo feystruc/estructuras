@@ -26,7 +26,7 @@
   }
 
   function field(label, attrs, value, hint) {
-    return `<label class="field"><span>${label}</span><input type="text" inputmode="decimal" autocomplete="off" ${attrs} value="${esc(value)}">${hint ? `<em>${hint}</em>` : ''}</label>`;
+    return `<label class="field"><span>${label}</span><input type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" ${attrs} value="${esc(value)}">${hint ? `<em>${hint}</em>` : ''}</label>`;
   }
 
   /* =============== pestaña Estructura =============== */

@@ -241,9 +241,9 @@
     const fL = v => U.showTrim('length', v, 4);
     let h = `<div class="iv-ctl">
       <label class="range">Posición x <input type="range" id="ivX" min="0" max="1000" step="1" value="${Math.round(1000 * st.x / L)}"></label>
-      <label class="field iv-num"><span>x (${U.u('length')})</span><input type="text" inputmode="decimal" id="ivXn" value="${U.inp(U.fromSI('length', st.x), 4)}"></label>
+      <label class="field iv-num"><span>x (${U.u('length')})</span><input type="text" autocapitalize="off" autocorrect="off" spellcheck="false" id="ivXn" value="${U.inp(U.fromSI('length', st.x), 4)}"></label>
       <button class="btn" id="ivCrit" title="Ir al punto con el mayor esfuerzo normal">Sección crítica</button>
-      ${mr.truss ? '' : `<label class="field iv-num"><span>Altura h (${U.u('length')})</span><input type="text" inputmode="decimal" id="ivH" value="${U.inp(U.fromSI('length', s.h), 4)}" title="Por defecto, la altura de la sección rectangular con el mismo A e I"></label>`}
+      ${mr.truss ? '' : `<label class="field iv-num"><span>Altura h (${U.u('length')})</span><input type="text" autocapitalize="off" autocorrect="off" spellcheck="false" id="ivH" value="${U.inp(U.fromSI('length', s.h), 4)}" title="Por defecto, la altura de la sección rectangular con el mismo A e I"></label>`}
     </div>`;
     if (sym) h += `<p class="rwarn">La rigidez está en modo simbólico: los esfuerzos usan el A y el I del material por defecto. Para valores reales, indica E, A e I numéricos.</p>`;
     h += stressSVG(d, q);

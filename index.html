@@ -6,7 +6,13 @@
 <title>FEYStruc · Análisis estructural 2D</title>
 <meta name="description" content="Dibuja vigas, pórticos y armaduras y obtén reacciones, diagramas N, V, M y la deformada.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M6 24h20M6 24l6-13h8l6 13M12 11l4 13 4-13' stroke='white' stroke-width='2.2' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/styles.css?v=0.23.18">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="FEYStruc">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/styles.css?v=0.24.0">
 </head>
 <body>
 <header class="topbar">
@@ -32,6 +38,7 @@
     <option value="US">Inglés · k, ft</option>
   </select>
   <button class="tbtn" id="btnUnits" title="Editar las unidades de cada magnitud (p. ej. E en MPa, longitudes en cm)">Unidades</button>
+  <button class="tbtn" id="btnInstall" title="Instalar FEYStruc como aplicación en este dispositivo" hidden>Instalar app</button>
   <button class="tbtn icon" id="btnTheme" title="Tema claro / oscuro" aria-label="Cambiar tema">◐</button>
   <button class="tbtn only-mobile" id="btnPanel">Panel</button>
 </header>
@@ -105,30 +112,42 @@
 <div class="toast" id="toast" hidden></div>
 <div class="report" id="report" hidden></div>
 
-<script src="js/units.js?v=0.23.18"></script>
-<script src="js/model.js?v=0.23.18"></script>
-<script src="js/stiff.js?v=0.23.18"></script>
-<script src="js/solver.js?v=0.23.18"></script>
-<script src="js/classify.js?v=0.23.18"></script>
-<script src="js/examples.js?v=0.23.18"></script>
-<script src="js/render.js?v=0.23.18"></script>
-<script src="js/editor.js?v=0.23.18"></script>
-<script src="js/steps/fmt.js?v=0.23.18"></script>
-<script src="js/steps/equilibrium.js?v=0.23.18"></script>
-<script src="js/steps/joints.js?v=0.23.18"></script>
-<script src="js/steps/sections.js?v=0.23.18"></script>
-<script src="js/steps/stiffness.js?v=0.23.18"></script>
-<script src="js/steps/areas.js?v=0.23.18"></script>
-<script src="js/steps/trussSections.js?v=0.23.18"></script>
-<script src="js/steps/deflection.js?v=0.23.18"></script>
-<script src="js/steps/energy.js?v=0.23.18"></script>
-<script src="js/steps/forces.js?v=0.23.18"></script>
-<script src="js/steps/displacement.js?v=0.23.18"></script>
-<script src="js/report.js?v=0.23.18"></script>
-<script src="js/panels.js?v=0.23.18"></script>
-<script src="js/main.js?v=0.23.18"></script>
-<script src="js/anim.js?v=0.23.18"></script>
-<script src="js/view3d.js?v=0.23.18"></script>
-<script src="js/unitsUI.js?v=0.23.18"></script>
+<script src="js/units.js?v=0.24.0"></script>
+<script src="js/model.js?v=0.24.0"></script>
+<script src="js/stiff.js?v=0.24.0"></script>
+<script src="js/solver.js?v=0.24.0"></script>
+<script src="js/classify.js?v=0.24.0"></script>
+<script src="js/examples.js?v=0.24.0"></script>
+<script src="js/render.js?v=0.24.0"></script>
+<script src="js/editor.js?v=0.24.0"></script>
+<script src="js/steps/fmt.js?v=0.24.0"></script>
+<script src="js/steps/equilibrium.js?v=0.24.0"></script>
+<script src="js/steps/joints.js?v=0.24.0"></script>
+<script src="js/steps/sections.js?v=0.24.0"></script>
+<script src="js/steps/stiffness.js?v=0.24.0"></script>
+<script src="js/steps/areas.js?v=0.24.0"></script>
+<script src="js/steps/trussSections.js?v=0.24.0"></script>
+<script src="js/steps/deflection.js?v=0.24.0"></script>
+<script src="js/steps/energy.js?v=0.24.0"></script>
+<script src="js/steps/forces.js?v=0.24.0"></script>
+<script src="js/steps/displacement.js?v=0.24.0"></script>
+<script src="js/report.js?v=0.24.0"></script>
+<script src="js/panels.js?v=0.24.0"></script>
+<script src="js/main.js?v=0.24.0"></script>
+<script src="js/anim.js?v=0.24.0"></script>
+<script src="js/view3d.js?v=0.24.0"></script>
+<script src="js/unitsUI.js?v=0.24.0"></script>
+<script>
+/* App instalable: modo sin conexión y botón «Instalar app» (solo en la versión publicada en internet, no en claude.ai). */
+(function () {
+  if (window.ARM_HOSTED || !('serviceWorker' in navigator) || !(location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return;
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  let ev = null;
+  const btn = document.getElementById('btnInstall');
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); ev = e; if (btn) btn.hidden = false; });
+  window.addEventListener('appinstalled', () => { ev = null; if (btn) btn.hidden = true; });
+  if (btn) btn.addEventListener('click', async () => { if (!ev) return; ev.prompt(); await ev.userChoice; ev = null; btn.hidden = true; });
+})();
+</script>
 </body>
 </html>

@@ -1,0 +1,19 @@
+{
+  "name": "FEYStruc · Análisis estructural 2D",
+  "short_name": "FEYStruc",
+  "description": "Dibuja vigas, pórticos y armaduras y obtén reacciones, diagramas N, V, M y el desarrollo paso a paso de cada método.",
+  "lang": "es",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "categories": ["education", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

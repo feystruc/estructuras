@@ -272,7 +272,15 @@
       changed();
     });
     $('btnTheme').addEventListener('click', () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
-    $('btnPanel').addEventListener('click', () => document.body.classList.toggle('panel-open'));
+    $('btnPanel').addEventListener('click', () => {
+      const open = !document.body.classList.contains('panel-open');
+      if (open) {
+        // al abrir con el botón: siempre en «Estructura» y desde arriba
+        P.setTab('props');
+        document.querySelectorAll('#panel .tab-body').forEach(el => { el.scrollTop = 0; });
+      }
+      document.body.classList.toggle('panel-open', open);
+    });
     $('panelClose').addEventListener('click', () => document.body.classList.remove('panel-open'));
     window.addEventListener('keydown', e => {
       if (e.target.closest && e.target.closest('input, select, textarea')) return;

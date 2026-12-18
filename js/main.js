@@ -121,7 +121,8 @@
 
   function selectionChanged() {
     if (P.tab !== 'props' && E.sel) P.setTab('props'); else P.refresh();
-    if (E.sel && window.matchMedia('(max-width: 820px)').matches) document.body.classList.add('panel-open');
+    // en el celular, un toque en el dibujo solo selecciona (el panel se abre con doble toque)
+    if (E.sel && !E.touchSel && window.matchMedia('(max-width: 820px)').matches) document.body.classList.add('panel-open');
     redraw();
   }
 

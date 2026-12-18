@@ -199,6 +199,7 @@
     app.redraw();
   }
 
+  let lastTap = null;
   function onDown(e) {
     if (e.pointerType === 'mouse' && e.button > 2) return;
     svg.setPointerCapture(e.pointerId);
@@ -207,8 +208,23 @@
       touches.set(e.pointerId, [sx, sy]);
       if (touches.size >= 2) { if (!pinch) startPinch(); return; }
       if (E.tool !== 'select') { tap = { sx, sy, moved: false }; return; }
+      // Seleccionar con el dedo: selecciona y permite arrastrar el nudo sin abrir el panel
+      E.touchSel = true;
+      try { doDown(e, sx, sy); } finally { E.touchSel = false; }
+      return;
     }
     doDown(e, sx, sy);
+  }
+  /** Doble toque sobre un nudo o una barra (sin arrastrar): abre el panel con sus datos. */
+  function touchTapEnd(d, sx, sy) {
+    const now = Date.now(), sel = E.sel, key = sel && (sel.kind === 'node' || sel.kind === 'member') ? sel.kind + sel.id : null;
+    if (!key || (d && d.moved)) { lastTap = null; return; }
+    if (lastTap && lastTap.key === key && now - lastTap.t < 400 && Math.hypot(sx - lastTap.sx, sy - lastTap.sy) < 30) {
+      lastTap = null;
+      document.body.classList.add('panel-open');
+      return;
+    }
+    lastTap = { key, t: now, sx, sy };
   }
   function doDown(e, sx, sy) {
     if (e.button === 2 && E.pending) { E.pending = null; app.redraw(); return; }
@@ -343,6 +359,7 @@
         E.drag = null;
         return;
       }
+      if (E.tool === 'select' && e.type === 'pointerup') { const [sx, sy] = local(e); touchTapEnd(E.drag, sx, sy); }
     }
     const d = E.drag;
     E.drag = null;

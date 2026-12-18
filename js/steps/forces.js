@@ -593,7 +593,7 @@
   }
 
   function checkHtml(c) {
-    const names = c.reds.map((r, j) => `${XS(j)} = ${n4(c.engineX[j])}`).join(', ');
+    const names = c.reds.map((r, j) => `${XS(j)} = ${n4(c.engineX[j])}`).join('; ');
     if (c.mainDiff <= 1e-6) return '<p class="rnote">Las redundantes coinciden con el análisis por rigidez matricial.</p>';
     if (c.fullOk) return `<p class="rnote">El análisis por rigidez matricial incluye la deformación axial y da ${names} (diferencia de ${F.num(c.mainDiff * 100, 2)} %). Con la deformación axial incluida, este método da exactamente lo mismo.</p>`;
     return `<p class="rwarn">Diferencia con el análisis matricial: ${names}.</p>`;
@@ -614,7 +614,7 @@
   function finalSteps(c, model, res) {
     const Q = ARM.polyQ;
     const steps = [];
-    const xs = c.X.map((x, j) => `${XS(j)} = ${n4(x)}`).join(', ');
+    const xs = c.X.map((x, j) => `${XS(j)} = ${n4(x)}`).join('; ');
     const sumSym = (o, s) => `${o} + ${c.reds.map((r, j) => `${XS(j)}·${s}<sub>${j + 1}</sub>`).join(' + ')}`;
 
     // reacciones: una línea por reacción con la suma escrita

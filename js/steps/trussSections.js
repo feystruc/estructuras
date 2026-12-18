@@ -219,7 +219,7 @@
 
   function pointName(model, O) {
     const n = model.nodes.find(nd => Math.abs(nd.x - O[0]) < 1e-6 && Math.abs(nd.y - O[1]) < 1e-6);
-    return n ? M.nodeLabel(n.id) : `O (${F.q('length', O[0])}, ${F.q('length', O[1])})`;
+    return n ? M.nodeLabel(n.id) : `O (${F.q('length', O[0])}; ${F.q('length', O[1])})`;
   }
 
   /* ---------- opciones: barras a determinar ---------- */

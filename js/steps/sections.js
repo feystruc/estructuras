@@ -671,7 +671,7 @@
       const dv = beamCuts(model, res, { sides: i => sideOf(opts, i), controls: true });
       const ax = dv.ax, items = dv.items, Ld = dv.L;
       steps.push({ title: 'Tramos y sentido de los cortes', html:
-        `<p>Las expresiones cambian donde hay cargas concentradas, apoyos o cambios de carga distribuida: ${breakpoints(items, Ld).map(n3).join(', ')} ${lu()} (medidos desde ${M.nodeLabel(ax.O.id)}).</p>` +
+        `<p>Las expresiones cambian donde hay cargas concentradas, apoyos o cambios de carga distribuida: ${breakpoints(items, Ld).map(n3).join('; ')} ${lu()} (medidos desde ${M.nodeLabel(ax.O.id)}).</p>` +
         `<p>Cada tramo se puede cortar por la <b>izquierda</b> (x desde ${M.nodeLabel(ax.O.id)}, se suman las fuerzas de la parte izquierda) o por la <b>derecha</b> (x desde ${M.nodeLabel(ax.End.id)}, se suman las de la parte derecha). El resultado es el mismo; conviene elegir la parte con menos fuerzas.</p>` + CONV });
       steps.push({ title: 'Ecuaciones por tramos', html: allBar('Todos de izquierda a derecha', 'Todos de derecha a izquierda') + dv.html });
       let charts = '';

@@ -100,45 +100,73 @@
   }
   function saveOverrides() { ARM.store.set(STORE, JSON.stringify(overrides)); }
 
-  /** notación científica como en Excel: 2.1E+08, 3.5E-05 */
+  /* ---------- formato de números ----------
+     Regla de la calculadora: hasta 5 decimales (2 en dibujos y diagramas), redondeando el último (5 o más sube), sin
+     rellenar con ceros; coma decimal. Valores menores que 1 conservan al menos 5 cifras significativas (3 en dibujos)
+     para no perder datos como I = 0,0021333. Giros y desplazamientos: notación científica (−1,5837 × 10⁻³).
+     El parámetro dec de las funciones antiguas solo distingue «dibujo» (dec ≤ 2) de «texto» (dec ≥ 3). */
+  let SEP = ',';
+  const PREC = dec => (dec != null && dec <= 2 ? 2 : 5);
+  const SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const sep = s => (SEP === '.' ? s : s.replace('.', SEP));
+  /** redondeo decimal exacto (1,005 → 1,01) a d decimales, sin ceros finales, con punto */
+  function plain(v, d) {
+    const a = Math.abs(v), ip = a >= 1 ? Math.floor(Math.log10(a)) + 1 : 1;
+    d = Math.max(0, Math.min(d, 15 - ip));
+    const r = Math.round(Number((a * Math.pow(10, d)).toPrecision(15)));
+    let s = (r / Math.pow(10, d)).toFixed(d);
+    if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    return (v < 0 && Number(s) !== 0 ? '-' : '') + s;
+  }
+  /** decimales para |v|: p si |v| ≥ 1; si es menor, los necesarios para sus cifras significativas */
+  function decFor(a, p) {
+    if (a >= 1 || a === 0) return p;
+    return Math.min(12, Math.max(p, Math.ceil(-Math.log10(a)) + (p <= 2 ? 2 : 4)));
+  }
+  /** notación científica con n cifras significativas: −1,5837 × 10⁻³ (sin × 10⁰) */
+  function sci(v, n = 5) {
+    if (!isFinite(v)) return '—';
+    const a = Math.abs(v);
+    if (a === 0) return '0';
+    let e = Math.floor(Math.log10(a)), m = plain(a / Math.pow(10, e), n - 1);
+    if (Number(m) >= 10) { e++; m = plain(a / Math.pow(10, e), n - 1); }
+    const sg = v < 0 ? '-' : '';
+    return sep(sg + m) + (e === 0 ? '' : ' × 10' + String(e).replace('-', '⁻').replace(/\d/g, d => SUPS[d]));
+  }
+  /** número con la regla general */
+  function trim(v, dec) {
+    if (!isFinite(v)) return '—';
+    const p = PREC(dec), a = Math.abs(v);
+    if (a < 1e-9) return '0';
+    if (a >= 1e12 || a < 1e-5) return sci(v, p <= 2 ? 3 : 5);
+    return sep(plain(v, decFor(a, p)));
+  }
+  const fix = trim;
+  /** giro o desplazamiento: notación científica si |v| < 1 (5 cifras significativas; 3 en dibujos) */
+  function sciq(v, dec) {
+    if (!isFinite(v)) return '—';
+    const a = Math.abs(v), p = PREC(dec);
+    if (a < 1e-15) return '0';
+    return a < 1 ? sci(v, p <= 2 ? 3 : 5) : trim(v, dec);
+  }
+  /** notación tipo Excel para campos de entrada: 2,1E+08, 3,5E-05 */
   function expo(v, digits = 4) {
     const [m, e] = v.toExponential(Math.max(1, Math.min(digits, 8))).split('e');
     const mm = m.indexOf('.') >= 0 ? m.replace(/0+$/, '').replace(/\.$/, '') : m;
     const n = Math.abs(+e);
-    return mm + 'E' + (+e < 0 ? '-' : '+') + (n < 10 ? '0' : '') + n;
+    return sep(mm) + 'E' + (+e < 0 ? '-' : '+') + (n < 10 ? '0' : '') + n;
   }
-  /** ¿conviene notación científica? (muy grande, o muy pequeño pero no despreciable) */
-  const useExp = (v, dec) => { const a = Math.abs(v); return a >= 1e7 || (a > 0 && a < 1e-4 && a >= 0.5 * Math.pow(10, -dec)); };
-  function fix(v, dec) {
-    if (!isFinite(v)) return '—';
-    if (Math.abs(v) < 0.5 * Math.pow(10, -dec)) v = 0;
-    if (useExp(v, dec)) return expo(v, dec >= 4 ? 4 : 3);
-    const s = v.toFixed(dec);
-    return s.replace(/^-(0\.?0*)$/, '$1');
-  }
-  /** Valor para un campo de entrada: no pierde cifras por redondear a pocos decimales
-      (6.75E-4 m⁴ no debe volverse 0). Usa los decimales pedidos si bastan; si no, 6 cifras significativas. */
-  function inp(v, dec) {
+  /** Valor para un campo de entrada: sin perder cifras (6,75E-4 m⁴ no debe volverse 0). */
+  function inp(v) {
     if (!isFinite(v)) return '';
-    const s = trim(v, dec);
-    if (v === 0 || Math.abs(Number(s) - v) <= 1e-9 * Math.abs(v)) return s;
+    if (v === 0) return '0';
     const a = Math.abs(v);
-    if (a >= 1e7 || a < 1e-4) return expo(v, 5);
-    if (a >= 1) return s;
-    return String(Number(v.toPrecision(6)));
+    if (a >= 1e9 || a < 1e-4) return expo(v, 6);
+    return sep(String(Number(v.toPrecision(10))));
   }
-  function trim(v, dec) {
-    let s = fix(v, dec);
-    if (s.indexOf('E') < 0 && s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
-    return s;
-  }
-  /** Decimales suficientes para mostrar al menos tres cifras significativas en valores menores que 1
-      (p. ej. 0.0909 en vez de 0.091 en los sistemas de carga unitaria). */
-  function sdec(v, dec) {
-    const a = Math.abs(v);
-    if (!(a < 1) || a < 1e-6) return dec;
-    return Math.min(Math.max(dec, 6), Math.max(dec, Math.ceil(-Math.log10(a)) + 2));
-  }
+  /** compatibilidad: ya no hace falta pedir más decimales para valores pequeños */
+  function sdec(v, dec) { return dec; }
+  const isQ = kind => kind === 'rot' || kind === 'disp';
 
   ARM.units = {
     systems: SYSTEMS, CATALOG,
@@ -177,15 +205,13 @@
     u(kind) { return cur[kind][0]; },
     toSI(kind, v) { return v * cur[kind][1]; },
     fromSI(kind, v) { return v / cur[kind][1]; },
-    fix, trim, sdec, inp,
-    /** valor SI → texto en unidades actuales */
+    fix, trim, sdec, inp, sci, sciq,
+    get sep() { return SEP; },
+    /** valor SI → texto en unidades actuales (giros y desplazamientos en notación científica) */
     show(kind, v, dec = 2, withUnit = true) {
-      const x = v / cur[kind][1], d = sdec(x, dec), t = d > dec ? trim(x, d) : fix(x, dec);
+      const x = v / cur[kind][1], t = isQ(kind) ? sciq(x, dec) : trim(x, dec);
       return withUnit ? t + ' ' + cur[kind][0] : t;
     },
-    showTrim(kind, v, dec = 3, withUnit = true) {
-      const x = v / cur[kind][1], t = trim(x, sdec(x, dec));
-      return withUnit ? t + ' ' + cur[kind][0] : t;
-    },
+    showTrim(kind, v, dec = 3, withUnit = true) { return this.show(kind, v, dec, withUnit); },
   };
 })(window.ARM = window.ARM || {});

@@ -22,7 +22,7 @@
   function dispTxt(v, k) {
     const b = ARM.stiff.base(M.model);
     if (b) return ARM.stiff.text(M.model, v, k, b, 4);
-    return k === 'rot' ? U.fix(v, 6) + ' rad' : U.show('disp', v, 4);
+    return k === 'rot' ? U.sciq(v, 5) + ' rad' : U.show('disp', v, 4);
   }
 
   function field(label, attrs, value, hint) {

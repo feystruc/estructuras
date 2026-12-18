@@ -110,7 +110,7 @@
     const dv = P.S.beamCuts(model, res, { bp: P.bp, only: ['M'] });
     const brk = P.bp.slice(1, -1).map(s => P.name(s));
     return { title: 'Momento flector por tramos (método de cortes)', html:
-      `<p>Los tramos cambian en ${brk.length ? brk.join(', ') : 'los extremos'}: donde hay apoyos, nodos, cargas concentradas o cambios de carga distribuida. En cada tramo se corta la viga a una distancia <i>x</i> de ${M.nodeLabel(P.ax.O.id)} y se plantea el equilibrio de momentos de la parte izquierda respecto al corte.</p>` +
+      `<p>Los tramos cambian en ${brk.length ? brk.join('; ') : 'los extremos'}: donde hay apoyos, nodos, cargas concentradas o cambios de carga distribuida. En cada tramo se corta la viga a una distancia <i>x</i> de ${M.nodeLabel(P.ax.O.id)} y se plantea el equilibrio de momentos de la parte izquierda respecto al corte.</p>` +
       P.S.CONV + dv.html };
   }
 
@@ -134,8 +134,8 @@
   const setSym = model => { SYMD = ARM.stiff.base(model) === 'EI' ? model : null; };
 
   /** Valores reales (unidades de pantalla) → texto de giro y deflexión */
-  const thTxt = th => (SYMD ? ARM.stiff.textDisp(SYMD, th, 'rot', 'EI', 4) : `${F.num(th, 6)} rad`);
-  const vTxt = vLen => (SYMD ? ARM.stiff.textDisp(SYMD, vLen, 'disp', 'EI', 4) : `${F.num(U.fromSI('disp', U.toSI('length', vLen)), 4)} ${U.u('disp')}`);
+  const thTxt = th => (SYMD ? ARM.stiff.textDisp(SYMD, th, 'rot', 'EI', 4) : `${F.sq(th)} rad`);
+  const vTxt = vLen => (SYMD ? ARM.stiff.textDisp(SYMD, vLen, 'disp', 'EI', 4) : `${F.sq(U.fromSI('disp', U.toSI('length', vLen)))} ${U.u('disp')}`);
 
   function deflChart(P, fnV, fnT) {
     if (SYMD) {
@@ -597,7 +597,7 @@
       };
       const unsP = e => Object.keys(e.coefs).filter(id => !solved.has(id));
       const unsPart = pt => [...new Set(pt.forces.map(f => f.u.id))].filter(id => !solved.has(id));
-      const hn = hingesC.map(c => P.name(c.s)).join(', ');
+      const hn = hingesC.map(c => P.name(c.s)).join('; ');
       partHtml = `<p>La viga conjugada tiene ${hingesC.length === 1 ? 'una articulación' : 'articulaciones'} en ${hn}: se separa ahí en ${parts.length} partes. En cada articulación se transmite solo una fuerza vertical (${hu.map(h => h.html).join(', ')}), igual y de sentido contrario en las dos partes que une; no transmite momento. Se empieza por la parte que tiene solo dos incógnitas y la fuerza hallada en la articulación pasa a la parte vecina con sentido contrario.</p>` +
         '<p>Se usan las resultantes <i>W</i> y sus posiciones <i>x̄</i> obtenidas con las integrales.</p>' + (sym ? '<p class="rnote">Todas las cantidades están divididas entre EI.</p>' : '');
       const done = new Set();

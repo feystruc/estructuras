@@ -55,7 +55,7 @@
   let SK = null;
   const kDisp = (v, ci, cj) => F.sig(v * fD(cj) / fF(ci) / (SK ? SK.disp : 1));
   const fDisp = (v, c) => F.sig(v / fF(c));
-  const dDisp = (v, c) => F.sig(v / fD(c) * (SK ? SK.disp : 1), 5);
+  const dDisp = (v, c) => (SK ? F.sig(v / fD(c) * SK.disp, 5) : F.sq(v / fD(c)));
   const fUnit = c => (kindOf(c) === 't' ? U.u('force') : U.u('moment'));
   const dUnit = c => (kindOf(c) === 't' ? U.u('length') : 'rad');
 

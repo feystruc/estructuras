@@ -245,8 +245,8 @@
   /* ---------- presentación común ---------- */
   const resultTxt = (r, val) => {
     if (r.symBase) return ARM.stiff.textDisp(r.model, val, r.s.d === 'r' ? 'rot' : 'disp', r.symBase, 4);
-    if (r.s.d === 'r') return `${F.num(val, 6)} rad`;
-    return `${F.num(U.fromSI('disp', U.toSI('length', val)), 4)} ${U.u('disp')}`;
+    if (r.s.d === 'r') return `${F.sq(val)} rad`;
+    return `${F.sq(U.fromSI('disp', U.toSI('length', val)))} ${U.u('disp')}`;
   };
   const senseTxt = (r, val, short, P) => {
     if (Math.abs(val) < 1e-15) return '';

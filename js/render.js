@@ -523,7 +523,7 @@
   function dispText(model, v, k) {
     const b = ARM.stiff && ARM.stiff.base(model);
     if (b) return ARM.stiff.text(model, v, k, b, 3);
-    return k === 'rot' ? U.trim(v, 6) + ' rad' : U.show('disp', v, 3);
+    return k === 'rot' ? U.sciq(v, 2) + ' rad' : U.show('disp', v, 2);
   }
 
   function deformed(model, res, st) {

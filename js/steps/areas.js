@@ -32,7 +32,7 @@
       '<li>Una carga concentrada produce un <b>salto</b> en V igual a su valor (hacia arriba suma, hacia abajo resta).</li>' +
       '<li>La pendiente del diagrama de momento es el cortante: d<i>M</i>/d<i>x</i> = <i>V</i>. Entre dos puntos, <b>ΔM = área bajo el diagrama de cortante</b>.</li>' +
       '<li>Un par produce un salto en M: horario suma, antihorario resta. El momento es máximo o mínimo donde V = 0.</li></ul>' +
-      `<p>Puntos clave (desde ${M.nodeLabel(ax.O.id)}): ${bp.map(s => `${name(s)}${nodeAt(s) ? ` (x = ${n3(s)})` : ''}`).join(', ')} ${lu()}.</p>` });
+      `<p>Puntos clave (desde ${M.nodeLabel(ax.O.id)}): ${bp.map(s => `${name(s)}${nodeAt(s) ? ` (x = ${n3(s)})` : ''}`).join('; ')} ${lu()}.</p>` });
 
     /* ---------- cortante ---------- */
     let V = 0, h = '<table class="rtbl walk"><thead><tr><th>Punto / tramo</th><th>Operación</th><th>V (' + fu() + ')</th></tr></thead><tbody>';

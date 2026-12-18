@@ -19,13 +19,10 @@
     if (!isFinite(v)) return '—';
     const a = Math.abs(v);
     if (a < 1e-12) return '0';
-    if (a >= 1e7 || a < 1e-4) {
-      const e = Math.floor(Math.log10(a)), m = v / Math.pow(10, e);
-      return U.trim(m, n - 1).replace('-', MINUS) + '×10' + String(e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
-    }
-    const dec = Math.max(0, n - 1 - Math.floor(Math.log10(a)));
-    return U.trim(v, Math.min(dec, 8)).replace('-', MINUS);
+    return U.trim(v, 5).replace('-', MINUS);
   }
+  /** giro o desplazamiento: notación científica (−1,5837 × 10⁻³) */
+  function sq(v) { return U.sciq(v, 5).replace('-', MINUS); }
   /** fracción simple si existe (3/5), si no decimal */
   function ratio(v) {
     const a = Math.abs(v);
@@ -231,7 +228,7 @@
   }
 
   ARM.fmt = {
-    MINUS, esc, num, q, qu, paren, sig, ratio, sym, join, eqLine, P, poly, matrix, matBlock,
+    MINUS, esc, num, q, qu, paren, sig, sq, ratio, sym, join, eqLine, P, poly, matrix, matBlock,
     usedNodes, geom, reactionUnknowns, knownLoads, portion, DIRWORD, ARROW, secTag,
   };
 })(window.ARM = window.ARM || {});

@@ -606,7 +606,7 @@
   function resultsHtml(c) {
     let h = '<div class="eqres">' + c.z.map((v, j) => `<i>EI</i>${c.names[j]} = ${n4(v)}`).join('<br>') + '</div>';
     if (c.symEI) h += '<p>EI queda indicado:</p><div class="eqres">' + c.z.map((v, j) => j < c.nR ? `${c.names[j]} = ${n4(v)} ${fu()}·${lu()}²/<i>EI</i> ${Math.abs(v) < 1e-12 ? '' : v > 0 ? '↺' : '↻'}` : `${c.names[j]} = ${n4(v)} ${fu()}·${lu()}³/<i>EI</i>`).join('<br>') + '</div>';
-    else h += `<p>Con <i>EI</i> = ${F.sig(c.EI0, 6)} ${fu()}·${lu()}²:</p><div class="eqres">` + c.q.map((v, j) => j < c.nR ? `${c.names[j]} = ${F.num(v, 6)} rad ${Math.abs(v) < 1e-15 ? '' : v > 0 ? '↺' : '↻'}` : `${c.names[j]} = ${F.num(U.fromSI('disp', U.toSI('length', v)), 4)} ${U.u('disp')}`).join('<br>') + '</div>';
+    else h += `<p>Con <i>EI</i> = ${F.sig(c.EI0, 6)} ${fu()}·${lu()}²:</p><div class="eqres">` + c.q.map((v, j) => j < c.nR ? `${c.names[j]} = ${qTxt(v)} rad ${Math.abs(v) < 1e-15 ? '' : v > 0 ? '↺' : '↻'}` : `${c.names[j]} = ${qTxt(U.fromSI('disp', U.toSI('length', v)))} ${U.u('disp')}`).join('<br>') + '</div>';
     return h;
   }
 
@@ -881,7 +881,7 @@
   }
   /** Cortante de cada columna reemplazando directamente los giros y desplazamientos (pendiente-deflexión). */
   function colSubHtml(c, cols, loaded) {
-    const S = pdS(c), x = pdX(c), nf = pdF(c), L = c.lab;
+    const S = pdS(c), x = pdX(c), nf = pdQ(c), L = c.lab;
     const rows = [], done = new Set();
     cols.forEach(k => {
       const e = k.e;
@@ -1136,6 +1136,8 @@
   const pdS = c => (pdNum(c) ? c.EI0 : 1);           // factor de los coeficientes (por EI → valor)
   const pdX = c => (pdNum(c) ? c.q : c.z);           // valores de las incógnitas
   const pdF = c => (pdNum(c) ? v => F.sig(v, 6) : n4); // formato de coeficientes y resultados
+  const qTxt = v => U.sciq(v, 5).replace('-', F.MINUS);
+  const pdQ = c => (pdNum(c) ? qTxt : n4);           // valores de giros y desplazamientos (notación científica)
   function pdLin(c, coefs, cst) {
     if (!pdNum(c)) return lin(c, coefs, cst);
     const t = [];
@@ -1178,7 +1180,7 @@
       sub = `${F.paren(n3(e.FEM[k]), e.FEM[k])} + ${kTxt(c, e)}(${termS(I)} + ${termS(J)}${hasPsi ? ` + 3(${dlTxt(c, e)})` : ''})`;
     } else if ((e.kind === 'rh' && k === 0) || (e.kind === 'hr' && k === 1)) {
       gen = `${mep(near, far)} ${F.MINUS} ${mep(far, near)}/2 + 1.5${Kn}(θ<sub>${N}</sub>${showPsi ? ` + ${dlName(c, e)}` : ''})`;
-      sub = `${F.paren(n3(e.FEM[k]), e.FEM[k])} ${F.MINUS} ${F.paren(n3(e.FEM[1 - k]), e.FEM[1 - k])}/2 + 1.5(${kTxt(c, e)})(${val(near)}${hasPsi ? ` + (${dlTxt(c, e)})` : ''})`;
+      sub = `${F.paren(n3(e.FEM[k]), e.FEM[k])} ${F.MINUS} ${F.paren(n3(e.FEM[1 - k]), e.FEM[1 - k])}/2 + 1,5(${kTxt(c, e)})(${val(near)}${hasPsi ? ` + (${dlTxt(c, e)})` : ''})`;
     } else {
       return F.eqLine(`${endName(c, e, k)} =`, `0 <small>(extremo articulado ${N})</small>`, '');
     }
@@ -1188,7 +1190,7 @@
     let h = '<p>Ecuaciones de pendiente-deflexión de cada barra ij (i: primer nudo, j: segundo nudo):</p>' +
       F.eqLine('', `M<sub>ij</sub> = MEP<sub>ij</sub> + K(2θ<sub>i</sub> + θ<sub>j</sub> + 3Δ/L)`, '') +
       F.eqLine('', `M<sub>ji</sub> = MEP<sub>ji</sub> + K(θ<sub>i</sub> + 2θ<sub>j</sub> + 3Δ/L), &nbsp; con K = 2EI/L`, '') +
-      (c.elements.some(e => e.kind === 'rh' || e.kind === 'hr') ? F.eqLine('', `M<sub>nf</sub> = MEP<sub>nf</sub> ${F.MINUS} MEP<sub>fn</sub>/2 + 1.5K(θ<sub>n</sub> + Δ/L) <small>(si el extremo lejano f está articulado; M<sub>fn</sub> = 0)</small>`, '') : '') +
+      (c.elements.some(e => e.kind === 'rh' || e.kind === 'hr') ? F.eqLine('', `M<sub>nf</sub> = MEP<sub>nf</sub> ${F.MINUS} MEP<sub>fn</sub>/2 + 1,5K(θ<sub>n</sub> + Δ/L) <small>(si el extremo lejano f está articulado; M<sub>fn</sub> = 0)</small>`, '') : '') +
       (c.nT ? '<p class="rnote">Δ: desplazamiento relativo entre los extremos de la barra, perpendicular a ella (Δ/L = −ψ, positivo cuando la cuerda gira en sentido horario).</p>' : '');
     const fixed = c.endNodes.filter(id => c.rot.indexOf(id) < 0 && c.supAt(id) && SUP()[c.supAt(id).type].z);
     const notes = [];
@@ -1342,7 +1344,7 @@
       Con EI numérico x = θ (rad) y Δ; con EI simbólico x = EIθ y EIΔ. */
   function pdSolveHtml(c) {
     const n = c.n, S = pdS(c), A = c.K.map(r => r.map(v => v * S)), b = c.RO.map(v => -v), x = pdX(c), nf = pdF(c);
-    const X = j => (pdNum(c) ? c.names[j] : `<i>EI</i>${c.names[j]}`), v4 = v => F.paren(nf(v), v), pp = v => `(${nf(v)})`;
+    const X = j => (pdNum(c) ? c.names[j] : `<i>EI</i>${c.names[j]}`), v4 = v => F.paren(nf(v), v), pp = v => `(${nf(v)})`, nq = pdQ(c), pq = v => `(${nq(v)})`;
     const det = rows => `<table class="mat det">${rows.map(r => '<tr>' + r.map(v => `<td>${nf(v)}</td>`).join('') + '</tr>').join('')}</table>`;
     const det2 = m => m[0][0] * m[1][1] - m[0][1] * m[1][0];
     const det3 = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
@@ -1350,7 +1352,7 @@
     const small = v => Math.abs(v) < 1e-12 * Math.max(1, S) ? 0 : v;
     let h = '';
     if (n === 1) {
-      h += `<p>Una sola ecuación con una incógnita:</p>` + F.eqLine(`${X(0)} =`, `${v4(b[0])}/${v4(A[0][0])} = <b>${nf(x[0])}</b>`, '');
+      h += `<p>Una sola ecuación con una incógnita:</p>` + F.eqLine(`${X(0)} =`, `${v4(b[0])}/${v4(A[0][0])} = <b>${nq(x[0])}</b>`, '');
     } else if (n <= 3) {
       const D = n === 2 ? det2(A) : det3(A);
       h += '<p>Se resuelve por la <b>regla de Cramer</b>: cada incógnita es el cociente entre el determinante con su columna reemplazada por los términos independientes y el determinante del sistema.</p>';
@@ -1359,7 +1361,7 @@
       for (let j = 0; j < n; j++) {
         const Mj = repl(j), Dj = n === 2 ? det2(Mj) : det3(Mj), nm = `D<sub>${j + 1}</sub>`;
         h += `<div class="eq"><span class="eql">${nm} =</span><span class="eqb">${det(Mj)} = ${n === 2 ? exp2(Mj) + ' = ' : ''}<b>${nf(Dj)}</b></span></div>`;
-        h += F.eqLine(`${X(j)} =`, `${nm}/D = ${v4(Dj)}/${v4(D)} = <b>${nf(x[j])}</b>`, '');
+        h += F.eqLine(`${X(j)} =`, `${nm}/D = ${v4(Dj)}/${v4(D)} = <b>${nq(x[j])}</b>`, '');
       }
     } else {
       const aug = A.map((r, i) => r.concat([b[i]]));
@@ -1375,20 +1377,20 @@
       h += '<p>Sustitución hacia atrás, desde la última ecuación:</p>';
       for (let i = n - 1; i >= 0; i--) {
         const terms = [];
-        for (let j = i + 1; j < n; j++) if (small(U2[i][j]) !== 0) terms.push(`${F.MINUS} ${pp(U2[i][j])}${pp(x[j])}`);
-        h += F.eqLine(`${X(i)} =`, `${terms.length ? `[${nf(U2[i][n])} ${terms.join(' ')}]` : v4(U2[i][n])}/${v4(U2[i][i])} = <b>${nf(x[i])}</b>`, '');
+        for (let j = i + 1; j < n; j++) if (small(U2[i][j]) !== 0) terms.push(`${F.MINUS} ${pp(U2[i][j])}${pq(x[j])}`);
+        h += F.eqLine(`${X(i)} =`, `${terms.length ? `[${nf(U2[i][n])} ${terms.join(' ')}]` : v4(U2[i][n])}/${v4(U2[i][i])} = <b>${nq(x[i])}</b>`, '');
       }
     }
     h += '<h3>Resultado</h3>';
     if (pdNum(c)) {
       h += '<div class="eqres">' + c.q.map((v, j) => (j < c.nR
-        ? `${c.names[j]} = ${F.sig(v, 6)} rad ${Math.abs(v) < 1e-15 ? '' : v > 0 ? '↺' : '↻'}`
-        : `${c.names[j]} = ${F.sig(v, 6)} ${lu()}${U.u('disp') !== lu() ? ` = ${F.num(U.fromSI('disp', U.toSI('length', v)), 4)} ${U.u('disp')}` : ''}`)).join('<br>') + '</div>';
+        ? `${c.names[j]} = ${qTxt(v)} rad ${Math.abs(v) < 1e-15 ? '' : v > 0 ? '↺' : '↻'}`
+        : `${c.names[j]} = ${qTxt(v)} ${lu()}${U.u('disp') !== lu() ? ` = ${qTxt(U.fromSI('disp', U.toSI('length', v)))} ${U.u('disp')}` : ''}`)).join('<br>') + '</div>';
     } else h += resultsHtml(c);
     if (c.stories && c.nT > 1) {
       const X = pdX(c), unitTxt = pdNum(c) ? lu() : `${fu()}·${lu()}³/<i>EI</i>`;
       let acc = 0;
-      const lines = c.swayInfo.map((s, t) => { acc += X[c.nR + t]; return t === 0 ? null : `Piso ${t + 1}: ${c.names.slice(c.nR, c.nR + t + 1).join(' + ')} = ${pdF(c)(acc)} ${unitTxt}`; }).filter(Boolean);
+      const lines = c.swayInfo.map((s, t) => { acc += X[c.nR + t]; return t === 0 ? null : `Piso ${t + 1}: ${c.names.slice(c.nR, c.nR + t + 1).join(' + ')} = ${pdQ(c)(acc)} ${unitTxt}`; }).filter(Boolean);
       h += `<p class="rnote">Los Δ son relativos entre pisos. Desplazamiento de cada piso respecto a la base: ${lines.join(' · ')}.</p>`;
     }
     return h;
@@ -1400,7 +1402,7 @@
   /** texto mostrado ("−0.00125217", "7.96875×10⁻⁵", "1.2E-05"; "" = 1) → decimal exacto */
   function decOf(txt) {
     if (txt === '' || txt == null) return { m: 1n, e: 0 };
-    let s = String(txt).replace(/−/g, '-').replace(/\s/g, ''), e = 0;
+    let s = String(txt).replace(/−/g, '-').replace(/\s/g, '').replace(',', '.'), e = 0;
     const sx = s.match(/×10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/);
     if (sx) { e = +sx[1].replace('⁻', '-').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, d => SUPD.indexOf(d)); s = s.slice(0, sx.index); }
     const ex = s.match(/[eE]([+-]?\d+)$/);
@@ -1430,16 +1432,14 @@
     if (a.e >= 0) return s + '0'.repeat(a.e);
     const k = -a.e;
     s = s.padStart(k + 1, '0');
-    return (s.slice(0, s.length - k) + '.' + s.slice(s.length - k)).replace(/0+$/, '').replace(/\.$/, '');
+    return (s.slice(0, s.length - k) + U.sep + s.slice(s.length - k)).replace(/0+$/, '').replace(/[.,]$/, '');
   }
   /** notación científica con n cifras significativas: 3.297×10⁻⁴ */
   function sciTxt(v, n = 4) {
-    let e = Math.floor(Math.log10(Math.abs(v))), mm = v / Math.pow(10, e);
-    if (Math.abs(+mm.toFixed(n - 1)) >= 10) { e++; mm /= 10; }
-    return U.trim(mm, n - 1).replace('-', F.MINUS) + '×10' + String(e).replace('-', '⁻').replace(/\d/g, d => SUPD[d]);
+    return U.sci(v, 5).replace('-', F.MINUS);
   }
   /** resultado: 0 solo si es exactamente cero; un valor muy pequeño va en notación científica */
-  const resTxt = v => (v === 0 ? '0' : Math.abs(v) < 1e-3 ? sciTxt(v, 4) : n3(v));
+  const resTxt = v => (v === 0 ? '0' : Math.abs(v) < 1e-5 ? sciTxt(v, 5) : n3(v));
 
   /** Momentos finales: se reemplazan los valores de las incógnitas en cada ecuación. */
   function pdMomentsHtml(c) {
@@ -1456,7 +1456,7 @@
           const w = Math.abs(v * S);
           // 6 cifras significativas (2/3 → 0.666667) para que el redondeo casi no altere el resultado
           const coef = !pdNum(c) && Math.abs(w - 1) < 1e-9 ? '' : F.sig(w, 6);
-          const xs = nf(x[j]);
+          const xs = pdQ(c)(x[j]);
           terms.push({ sign: Math.sign(v), txt: `${coef}(${xs})` });
           const p = dMul(decOf(coef), decOf(xs));
           P.push(v < 0 ? { m: -p.m, e: p.e } : p);
@@ -1471,13 +1471,12 @@
           if (f.k < 0) K.m = -K.m;
         }
         const total = arr => arr.reduce(dAdd, K || { m: 0n, e: 0 });
-        const rTxt = resTxt(dNum(total(P)));
-        // productos intermedios con los decimales justos para que su suma dé el mismo resultado
-        let mid = '';
+        // productos intermedios con 5 decimales como máximo; el resultado es la suma exacta de lo escrito
+        let mid = '', rTxt = resTxt(dNum(total(P)));
         if (P.length + (K ? 1 : 0) > 1) {
           const dMax = Math.max(3, ...P.map(p => -p.e));
-          let Pd = P;
-          for (let d = 3; d <= dMax; d++) { Pd = P.map(p => dRound(p, d)); if (resTxt(dNum(total(Pd))) === rTxt) break; }
+          const Pd = P.map(p => dRound(p, Math.min(5, dMax)));
+          rTxt = resTxt(dNum(total(Pd)));
           const pt = Pd.map(p => ({ sign: dSign(p), txt: dTxt(p) }));
           if (K) pt.push({ sign: dSign(K), txt: dTxt(K) });
           mid = ` = ${F.join(pt)}`;

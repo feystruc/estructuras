@@ -1488,7 +1488,7 @@
       });
       h += '</div>';
     });
-    if (notes.length) h += `<p class="rnote">Los giros y los MEP se escriben redondeados, por eso la operación escrita puede no dar el valor exacto. ${notes.join(' · ')}. Los pasos siguientes usan los valores sin redondear.</p>`;
+    if (notes.length) h += '<p class="rnote">Los giros y los MEP se escriben redondeados, por eso la operación escrita puede no dar el valor exacto.</p>';
     return h + chkJoints(c) + checkHtml(c);
   }
 

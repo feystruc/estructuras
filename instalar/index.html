@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Instalar FEYStruc</title>
+<meta name="description" content="Instala FEYStruc, la calculadora de análisis estructural 2D, en tu celular o computador.">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="FEYStruc">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root { --bg: #f1f5f9; --card: #fff; --text: #0f172a; --muted: #64748b; --border: #e2e8f0; --blue: #2563eb; --blue2: #1d4ed8; --ok: #059669; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --border: #334155; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  .card { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px 24px; text-align: center;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, .08); }
+  .logo { width: 96px; height: 96px; border-radius: 22px; display: block; margin: 0 auto 16px; box-shadow: 0 6px 18px rgba(37, 99, 235, .35); }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 14px; padding: 15px 18px; font: 600 17px/1.2 inherit; cursor: pointer; text-decoration: none; }
+  .btn.main { background: var(--blue); color: #fff; }
+  .btn.main:hover { background: var(--blue2); }
+  .btn.main:disabled { background: var(--border); color: var(--muted); cursor: default; }
+  .btn.alt { background: transparent; color: var(--blue); margin-top: 10px; font-weight: 500; font-size: 15px; }
+  .box { text-align: left; background: var(--bg); border-radius: 14px; padding: 14px 16px; margin-top: 18px; font-size: 15px; }
+  .box ol { margin: 6px 0 0; padding-left: 22px; }
+  .box li { margin: 6px 0; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .feat { list-style: none; padding: 0; margin: 22px 0 0; color: var(--muted); font-size: 14px; text-align: left; }
+  .feat li { padding: 4px 0 4px 26px; position: relative; }
+  .feat li::before { content: "✓"; position: absolute; left: 4px; color: var(--ok); font-weight: 700; }
+  .ic { display: inline-block; vertical-align: -4px; width: 20px; height: 20px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="card">
+  <img class="logo" src="../icons/icon-192.png" alt="">
+  <h1>FEYStruc</h1>
+  <p class="sub">Análisis estructural 2D: vigas, pórticos y armaduras, con el desarrollo paso a paso.</p>
+
+  <!-- Android y computador (Chrome, Edge) -->
+  <div id="vInstall">
+    <button class="btn main" id="btnInstall" disabled>Preparando la instalación…</button>
+    <div class="box" id="manual" hidden>
+      Si el botón no se activa, instálala desde el menú del navegador:
+      <ol>
+        <li><b>Celular (Chrome):</b> menú <b>⋮</b> → <b>«Instalar aplicación»</b> o <b>«Agregar a la pantalla principal»</b>.</li>
+        <li><b>Computador (Chrome o Edge):</b> ícono de instalar en la barra de direcciones, o menú → <b>«Instalar FEYStruc»</b>.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- iPhone y iPad -->
+  <div id="vIos" hidden>
+    <div class="box" style="margin-top:0">
+      <b>Para instalarla en iPhone o iPad</b> (en <b>Safari</b>):
+      <ol>
+        <li>Toca el botón <b>Compartir</b>
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>
+          (abajo, en el centro).</li>
+        <li>Baja y elige <b>«Agregar a inicio»</b>.</li>
+        <li>Toca <b>«Agregar»</b>. El ícono de FEYStruc queda en tu pantalla de inicio.</li>
+      </ol>
+    </div>
+    <p class="sub" id="iosNotSafari" hidden style="margin:12px 0 0">Si estás en otro navegador, abre este enlace en <b>Safari</b>.</p>
+  </div>
+
+  <!-- Ya instalada -->
+  <div id="vDone" hidden>
+    <p class="ok" id="doneTxt">✓ FEYStruc ya está instalada.</p>
+    <p class="sub" style="margin:0 0 16px">Búscala en tu pantalla de inicio o en el menú de aplicaciones.</p>
+  </div>
+
+  <a class="btn alt" href="../">Usar en el navegador sin instalar →</a>
+
+  <ul class="feat">
+    <li>Funciona sin internet después de abrirla una vez.</li>
+    <li>Se actualiza sola, no hay que reinstalar.</li>
+    <li>Gratis, sin cuenta ni tienda de apps.</li>
+  </ul>
+</main>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  function done(txt) { $('vInstall').hidden = true; $('vIos').hidden = true; $('vDone').hidden = false; if (txt) $('doneTxt').textContent = txt; }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
+
+  if (standalone) { done(); return; }
+  if (ios) {
+    $('vInstall').hidden = true; $('vIos').hidden = false;
+    if (/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) $('iosNotSafari').hidden = false;
+    return;
+  }
+  let ev = null;
+  const btn = $('btnInstall');
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); ev = e;
+    btn.disabled = false; btn.textContent = 'Instalar app'; $('manual').hidden = true;
+  });
+  window.addEventListener('appinstalled', () => { ev = null; done('✓ ¡Listo! FEYStruc quedó instalada.'); });
+  btn.addEventListener('click', async () => {
+    if (!ev) return;
+    ev.prompt();
+    const r = await ev.userChoice;
+    ev = null;
+    if (r && r.outcome === 'accepted') done('✓ ¡Listo! FEYStruc quedó instalada.');
+    else { btn.disabled = true; btn.textContent = 'Instalación cancelada'; $('manual').hidden = false; }
+  });
+  // si el navegador no ofrece la instalación (ya instalada, o navegador sin soporte), se muestran los pasos manuales
+  setTimeout(() => { if (!ev) { btn.textContent = 'Instalar desde el menú del navegador'; $('manual').hidden = false; } }, 3500);
+})();
+</script>
+</body>
+</html>

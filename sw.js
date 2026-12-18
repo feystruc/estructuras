@@ -22,15 +22,17 @@ self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  const nav = req.mode === 'navigate';
+  // la calculadora (la raíz de la carpeta) se guarda siempre como './'; otras páginas (p. ej. instalar/) con su propia dirección
+  const path = new URL(req.url).pathname, root = new URL(self.registration.scope).pathname;
+  const key = req.mode === 'navigate' && (path === root || path === root + 'index.html') ? './' : req;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     try {
       const res = await fetch(req, { cache: 'no-cache' });
-      if (res.ok) c.put(nav ? './' : req, res.clone());
+      if (res.ok) c.put(key, res.clone());
       return res;
     } catch (err) {
-      const hit = (await c.match(nav ? './' : req)) || (await c.match(req, { ignoreSearch: true }));
+      const hit = (await c.match(key)) || (await c.match(req, { ignoreSearch: true }));
       if (hit) return hit;
       throw err;
     }
